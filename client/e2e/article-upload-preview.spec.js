@@ -6,8 +6,10 @@ test('new article route renders a real selected image and then its hosted image 
   // All requests are intercepted: never create a real account, upload or draft.
   await page.route('**/api/v1/**',async route=>{
     const path=new URL(route.request().url()).pathname;
+    if(path.endsWith('/auth/csrf'))return route.fulfill({json:{success:true,data:{csrfToken:'a'.repeat(64)}}});
     if(path.endsWith('/auth/me'))return route.fulfill({json:{success:true,data:{user:{_id:'fixture',username:'writer',role:'USER'}}}});
     if(path.endsWith('/uploads/image')){
+      expect(route.request().headers()['x-csrf-token']).toBe('a'.repeat(64));
       await new Promise(resolve=>setTimeout(resolve,900));
       return route.fulfill({status:201,json:{success:true,data:{url:hosted}}});
     }

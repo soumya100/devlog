@@ -46,6 +46,42 @@ export const getInMemoryToken = () => {
 export const setRefreshToken = () => {};
 export const getRefreshToken = () => null;
 
+// Fetch a session-bound CSRF token before each unsafe browser request. Coalesce
+// concurrent bootstrap requests; never persist tokens or send them off-origin.
+let csrfPending = null;
+async function getCsrfToken() {
+  if (!csrfPending) {
+    csrfPending = (async () => {
+      const response = await fetch(API_BASE_URL + '/auth/csrf', {
+        method: 'GET', credentials: 'include', cache: 'no-store',
+        headers: { Accept: 'application/json' },
+      });
+      const data = await response.json();
+      const token = data?.data?.csrfToken;
+      if (!response.ok || typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) {
+        throw new ApiError('Unable to initialize request security. Please retry.', response.status, null, 'CSRF_INIT_FAILED');
+      }
+      return token;
+    })().finally(() => { csrfPending = null; });
+  }
+  return csrfPending;
+}
+
+async function csrfFetch(url, config) {
+  if (['GET', 'HEAD', 'OPTIONS'].includes((config.method || 'GET').toUpperCase())) return fetch(url, config);
+  const send = async () => fetch(url, {
+    ...config, headers: { ...config.headers, 'X-CSRF-Token': await getCsrfToken() },
+  });
+  let response = await send();
+  // Auth cookie rotation or another tab may invalidate a token between issuance
+  // and use. Retry only a rejected pre-handler CSRF check, never arbitrary writes.
+  if (response.status === 403) {
+    const error = await response.clone().json().catch(() => null);
+    if (error?.error?.code === 'CSRF_TOKEN_INVALID') response = await send();
+  }
+  return response;
+}
+
 // ─── Offline Pending Revocation Queue ─────────────────────────
 // Resiliency for when server is unavailable during logout/revocation.
 // Automatically flushed when server connectivity returns (online event).
@@ -58,12 +94,12 @@ export const queuePendingRevocation = () => {
 export const flushPendingRevocations = async () => {
   if (pendingRevocations.length === 0) return;
   try {
-    await fetch(`${API_BASE_URL}/auth/revoke`, {
+    const response = await csrfFetch(`${API_BASE_URL}/auth/revoke`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
     });
-    pendingRevocations = [];
+    if (response.ok) pendingRevocations = [];
   } catch (err) {
     // Server still unavailable; will be retried when connectivity returns
   }
@@ -152,8 +188,9 @@ async function request(endpoint, options = {}) {
   // Execute request
   let response;
   try {
-    response = await fetch(url, fetchConfig);
+    response = await csrfFetch(url, fetchConfig);
   } catch (networkErr) {
+    if (networkErr instanceof ApiError) throw networkErr;
     throw new ApiError(
       networkErr.message || 'Network error: Server is currently unavailable',
       0,
@@ -205,7 +242,7 @@ async function request(endpoint, options = {}) {
 
       try {
         // Credentials: 'include' automatically sends the HttpOnly refreshToken cookie
-        const refreshResponse = await fetch(`${API_BASE_URL}/auth/refresh`, {
+        const refreshResponse = await csrfFetch(`${API_BASE_URL}/auth/refresh`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           credentials: 'include',
