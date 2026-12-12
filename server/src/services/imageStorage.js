@@ -109,7 +109,7 @@ const storeImage = async (dataUrl, { purpose = 'article' } = {}) => {
       // Upload success alone does not prove anonymous CDN delivery. Do not save
       // a link that requires credentials, is restricted, or returns an error page.
       if (!await verifyPublicDelivery(url)) {
-        if (managedCover) await destroyCloudinaryImage(env.CLOUDINARY_CLOUD_NAME, publicId);
+        await destroyCloudinaryImage(env.CLOUDINARY_CLOUD_NAME, publicId);
         throw storageError(502, 'Image uploaded but public delivery is unavailable. Check Cloudinary public access settings and retry.', 'IMAGE_STORAGE_PUBLIC_DELIVERY_FAILED');
       }
 

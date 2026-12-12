@@ -8,7 +8,7 @@ async function main(){
  if(env.NODE_ENV!=='production'||!env.CLOUDINARY_API_KEY||!env.CLOUDINARY_API_SECRET||!/^[A-Za-z0-9_-]{1,128}$/.test(env.CLOUDINARY_CLOUD_NAME))throw new Error('Production Cloudinary configuration required');
  let asset;
  try{
-  asset=await storeImage(png,{purpose:'article',managedCover:true});
+  asset=await storeImage(png,{purpose:'article'});
   if(!asset.publicId||!await verifyPublicDelivery(asset.url))throw new Error('Upload delivery failed');
   console.log('PASS: production upload and anonymous CDN delivery');
  }finally{

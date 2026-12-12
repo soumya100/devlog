@@ -235,7 +235,7 @@ describe('production image storage', () => {
     const fetchMock=vi.fn().mockImplementationOnce(async (_url,options)=>{
       const public_id=options.body.get('public_id');
       return {ok:true,json:async()=>({secure_url:'https://res.cloudinary.com/test-cloud/image/upload/v1/'+public_id+'.png',public_id,version:1,format:'png',type:'upload',resource_type:'image'})};
-    });
+    }).mockResolvedValueOnce({ok:true,json:async()=>({result:'ok'})});
     vi.stubGlobal('fetch',fetchMock);
     mockDelivery(status,status===200?'text/html':'image/png');
     const req={body:{dataUrl:'data:image/png;base64,'+Buffer.from([137,80,78,71,13,10,26,10]).toString('base64')}};
@@ -244,6 +244,29 @@ describe('production image storage', () => {
     expect(res.statusCode).toBe(502);
     expect(res.body.data).toBeUndefined();
     expect(res.body.message).toContain('public delivery is unavailable');
+    expect(res.body.code).toBe('IMAGE_STORAGE_PUBLIC_DELIVERY_FAILED');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[1][0]).toBe('https://api.cloudinary.com/v1_1/test-cloud/image/destroy');
+    expect(fetchMock.mock.calls[1][1].body.get('public_id')).toBe(fetchMock.mock.calls[0][1].body.get('public_id'));
+    expect(fetchMock.mock.calls[1][1].body.get('invalidate')).toBe('true');
+  });
+
+  it.each([true,false])('rejects an invalid provider URL and attempts cleanup even when destroy success is %s', async cleanupSucceeds => {
+    Object.assign(env,{NODE_ENV:'production',CLOUDINARY_CLOUD_NAME:'test-cloud',CLOUDINARY_API_KEY:'test-api-key',CLOUDINARY_API_SECRET:'test-api-secret'});
+    const fetchMock=vi.fn()
+      .mockImplementationOnce(async (_url,options)=>({
+        ok:true,json:async()=>({secure_url:'https://example.com/invalid.png',public_id:options.body.get('public_id'),version:1,format:'png',type:'upload',resource_type:'image'}),
+      }))
+      .mockResolvedValueOnce({ok:cleanupSucceeds,json:async()=>({result:cleanupSucceeds?'ok':'error'})});
+    vi.stubGlobal('fetch',fetchMock);
+    const res=makeResponse();
+    await uploadImage({body:{dataUrl:'data:image/png;base64,'+Buffer.from([137,80,78,71,13,10,26,10]).toString('base64')}},res,error=>{throw error;});
+    expect(res.statusCode).toBe(502);
+    expect(res.body.code).toBe('IMAGE_STORAGE_INVALID_URL');
+    expect(res.body.data).toBeUndefined();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[1][0]).toBe('https://api.cloudinary.com/v1_1/test-cloud/image/destroy');
+    expect(fetchMock.mock.calls[1][1].body.get('public_id')).toBe(fetchMock.mock.calls[0][1].body.get('public_id'));
   });
 
   it.each([
