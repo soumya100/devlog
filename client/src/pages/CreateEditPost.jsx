@@ -16,7 +16,7 @@ const postSchema = z.object({
   title: z.string().min(3, 'Title must be at least 3 characters').max(200, 'Title cannot exceed 200 characters'),
   content: z.string().min(10, 'Article content must be at least 10 characters'),
   excerpt: z.string().max(300, 'Excerpt cannot exceed 300 characters').optional(),
-  coverImage: z.string().max(500).url('Enter a valid image URL').or(z.literal('')).optional(),
+  coverImage: z.string().max(500).url('Enter a valid image URL').or(z.literal('')).or(z.string().refine(value=>!import.meta.env.PROD && /^\/uploads\/[a-f0-9]{36}\.(?:jpg|png|webp|gif)$/.test(value),'Enter a valid image URL')).optional(),
   seoTitle: z.string().max(70, 'SEO title cannot exceed 70 characters').optional(),
   seoDescription: z.string().max(160, 'SEO description cannot exceed 160 characters').optional(),
   canonicalUrl: z.string().url('Enter a valid canonical URL').or(z.literal('')).optional(),
@@ -192,7 +192,7 @@ const CreateEditPost = () => {
             <span className="field-hint">{(watch('excerpt') || '').length}/300 characters</span>
           </div>
 
-          <ArticleCoverField value={coverImage} onChange={value=>setValue('coverImage',value,{shouldDirty:true,shouldValidate:true})} file={coverFile} onFileChange={file=>{setCoverFile(file);setCoverError('');}} submitError={coverError} busy={isSaving} disabled={isSaving} error={errors.coverImage?.message}/>
+          <ArticleCoverField value={coverImage} onChange={value=>{setValue('coverImage',value,{shouldDirty:true,shouldValidate:true});setCoverError('');}} file={coverFile} onFileChange={file=>{setCoverFile(file);setCoverError('');}} submitError={coverError} busy={isSaving} disabled={isSaving} error={errors.coverImage?.message}/>
 
           <div className="form-group">
             <label className="form-label" htmlFor="article-tags">Topics / tags</label>
