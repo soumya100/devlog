@@ -90,12 +90,47 @@ describe('Article and profile image uploads',()=>{
       expect(apiClient.post).toHaveBeenCalledWith('/uploads/image',{dataUrl:'data:image/webp;base64,AAAA'});
     } finally {context.mockRestore();encode.mockRestore();}
   });
-  test.each(['image/gif','image/webp'])('preserves potentially animated %s',async(type)=>{
+  // Minimal container fixtures; the decoder itself is mocked in these tests.
+  const pngContainer=animated=>new Uint8Array([
+    137,80,78,71,13,10,26,10,
+    ...(animated?[0,0,0,8,97,99,84,76,0,0,0,1,0,0,0,0,0,0,0,0]:[]),
+    0,0,0,0,73,69,78,68,0,0,0,0,
+  ]);
+  const webpContainer=animated=>new Uint8Array([
+    82,73,70,70,22,0,0,0,87,69,66,80,
+    86,80,56,88,10,0,0,0,animated?2:0,0,0,0,0,0,0,0,0,0,
+  ]);
+  test.each([
+    ['image/gif',new Uint8Array([71,73,70,56,57,97])],
+    ['image/webp',webpContainer(true)],
+    ['image/png',pngContainer(true)],
+  ])('preserves animated %s',async(type,bytes)=>{
     const decode=vi.fn();
     vi.stubGlobal('createImageBitmap',decode);
-    expect(await prepareImageData(new File(['fixture'],'animation',{type}))).toMatch(/^data:image\/(gif|webp);base64,/);
+    const data=await prepareImageData(new File([bytes],'animation',{type}));
+    expect(data).toBe('data:'+type+';base64,'+btoa(String.fromCharCode(...bytes)));
     expect(decode).not.toHaveBeenCalled();
     expect(apiClient.post).not.toHaveBeenCalled();
+  });
+  test.each([['image/png',pngContainer(false)],['image/webp',webpContainer(false)]])('optimizes static %s when the result is smaller',async(type,bytes)=>{
+    const close=vi.fn();
+    vi.stubGlobal('createImageBitmap',vi.fn(async()=>({width:100,height:50,close})));
+    const drawImage=vi.fn();
+    const context=vi.spyOn(HTMLCanvasElement.prototype,'getContext').mockReturnValue({drawImage});
+    const encode=vi.spyOn(HTMLCanvasElement.prototype,'toDataURL').mockReturnValue('data:image/webp;base64,AAAA');
+    try {
+      expect(await prepareImageData(new File([bytes],'static',{type}))).toBe('data:image/webp;base64,AAAA');
+      expect(drawImage).toHaveBeenCalledWith(expect.anything(),0,0,100,50);
+      expect(close).toHaveBeenCalledOnce();
+    } finally {context.mockRestore();encode.mockRestore();}
+  });
+  test('retains a smaller original rather than sending a larger encoding',async()=>{
+    vi.stubGlobal('createImageBitmap',vi.fn(async()=>({width:50,height:50,close:vi.fn()})));
+    const context=vi.spyOn(HTMLCanvasElement.prototype,'getContext').mockReturnValue({drawImage:vi.fn()});
+    const encode=vi.spyOn(HTMLCanvasElement.prototype,'toDataURL').mockReturnValue('data:image/webp;base64,'+'A'.repeat(500));
+    try {
+      expect(await prepareImageData(new File(['tiny'],'tiny.jpg',{type:'image/jpeg'}))).toBe('data:image/jpeg;base64,'+btoa('tiny'));
+    } finally {context.mockRestore();encode.mockRestore();}
   });
   test('write mode renders all stored Markdown images, including after draft remount',()=>{
     const content='![First]('+hosted+')\n\n![Second]('+hosted+'?v=2)';
