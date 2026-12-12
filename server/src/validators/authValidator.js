@@ -75,6 +75,8 @@ const verifyOtpSchema = z.object({
 });
 
 const updateProfileSchema = z.object({
+  avatarDataUrl: z.string().max(7 * 1024 * 1024).optional(),
+  coverPhotoDataUrl: z.string().max(7 * 1024 * 1024).optional(),
   coverPhoto: z.string().trim().max(500).refine(isAllowedProfileCover, 'Choose an uploaded profile cover image').optional(),
   displayName: z.string().trim().max(80).optional(),
   headline: z.string().trim().max(120).optional(),
@@ -88,7 +90,7 @@ const updateProfileSchema = z.object({
   avatar: z.string().trim().max(500, 'Avatar URL cannot exceed 500 characters')
     .refine(value => !value || isAllowedAvatar(value), 'Choose an allowed avatar or upload a photo')
     .optional().nullable(),
-});
+}).refine(value => (value.avatarDataUrl?.length || 0) + (value.coverPhotoDataUrl?.length || 0) <= 9 * 1024 * 1024, 'Selected profile images are too large together').refine(value => !(value.avatarDataUrl !== undefined && value.avatar !== undefined) && !(value.coverPhotoDataUrl !== undefined && value.coverPhoto !== undefined), 'Choose either an image file or an existing URL for each profile image');
 
 module.exports = {
   registerSchema,

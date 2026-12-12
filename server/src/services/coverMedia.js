@@ -9,8 +9,8 @@ const logger = require('../utils/logger');
 const HOUR = 60 * 60 * 1000;
 const later = () => new Date(Date.now() + HOUR);
 
-async function createCover(dataUrl, owner) {
-  const media = await storeImage(dataUrl, { managedCover: true });
+async function createCover(dataUrl, owner, purpose = 'article') {
+  const media = await storeImage(dataUrl, { managedCover: true, purpose });
   if (!media.publicId) return media.url; // local development/test only
   try {
     await CoverAsset.create({

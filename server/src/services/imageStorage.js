@@ -47,7 +47,7 @@ async function destroyCloudinaryImage(cloud, publicId) {
   } catch { return false; }
 }
 
-const storeImage = async (dataUrl, { managedCover = false } = {}) => {
+const storeImage = async (dataUrl, { managedCover = false, purpose = 'article' } = {}) => {
   try {
     const { buffer, mimeType } = parseImageData(dataUrl);
     // Generate the storage filename only from random bytes and literal suffixes.
@@ -75,6 +75,10 @@ const storeImage = async (dataUrl, { managedCover = false } = {}) => {
       const publicId = 'blog-platform/' + id;
       form.append('public_id', publicId);
       form.append('overwrite', 'false');
+      // Provider-side optimization also applies to direct API clients.
+      const size = purpose === 'avatar' ? 512 : purpose === 'profileCover' ? 1600 : 1920;
+      form.append('transformation', 'c_limit,h_' + size + ',w_' + size + ',q_auto:good' + (mimeType === 'image/gif' ? ',fl_lossy' : ''));
+      form.append('tags', 'devlog-optimized-v1');
 
       const credentials = Buffer.from(`${env.CLOUDINARY_API_KEY}:${env.CLOUDINARY_API_SECRET}`).toString('base64');
       const uploadUrl = `https://api.cloudinary.com/v1_1/${env.CLOUDINARY_CLOUD_NAME}/image/upload`;
