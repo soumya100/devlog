@@ -79,12 +79,12 @@ export const SocketProvider = ({ children }) => {
       // Auto-dismissing real-time toast
       toast.info(
         <div>
-          <div style={{ fontWeight: 600 }}>New Article Published!</div>
-          <div style={{ fontSize: '0.85rem' }}>"{data.title}" by {data.author}</div>
+          <div className="devlog-toast-title">New Article Published!</div>
+          <div className="devlog-toast-description">"{data.title}" by {data.author}</div>
           {data.slug && (
             <a
               href={`/posts/${data.slug}`}
-              style={{ color: '#3b82f6', fontSize: '0.8rem', fontWeight: 600, display: 'inline-block', marginTop: '4px' }}
+              className="devlog-toast-link"
             >
               Read Article →
             </a>
