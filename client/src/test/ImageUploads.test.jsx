@@ -37,6 +37,11 @@ describe('Article and profile image uploads',()=>{
     return <ArticleCoverField value={value} onChange={setValue} file={selected} onFileChange={setSelected}/>;
   }
   test('cover selection and removal never call the upload endpoint',async()=>{
+    const create=vi.fn(()=> 'blob:cover-preview');
+    const revoke=vi.fn();
+    const originalCreate=URL.createObjectURL,originalRevoke=URL.revokeObjectURL;
+    URL.createObjectURL=create;URL.revokeObjectURL=revoke;
+    try {
     render(<CoverHarness initial={hosted}/>);
     fireEvent.change(screen.getByLabelText('Choose article cover file'),{target:{files:[file()]}});
     expect((await screen.findByRole('img',{name:'Article cover preview'})).getAttribute('src')).toMatch(/^(blob:|data:image\/png)/);
@@ -46,6 +51,8 @@ describe('Article and profile image uploads',()=>{
     expect(screen.getByLabelText('Cover image (optional)')).toHaveValue('');
     expect(screen.queryByRole('img',{name:'Article cover preview'})).not.toBeInTheDocument();
     expect(apiClient.post).not.toHaveBeenCalled();
+    expect(revoke).toHaveBeenCalledWith('blob:cover-preview');
+    } finally {URL.createObjectURL=originalCreate;URL.revokeObjectURL=originalRevoke;}
   });
   test('invalid selection preserves the previous cover and displays an error',async()=>{
     render(<CoverHarness initial={hosted}/>);
