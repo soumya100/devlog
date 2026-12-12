@@ -3087,3 +3087,5 @@ a.profile-avatar:hover { box-shadow: 0 0 0 2px var(--accent-primary); }
 .article-live-writing-preview .writing-preview-content { min-height:0; max-height:560px; overflow:auto; padding:1rem; border:1px solid var(--border-subtle); border-radius:10px; }
 .article-live-writing-preview .writing-preview-content img { max-height:none; max-width:100%; height:auto; }
 .inline-image-upload-error { padding:.65rem 1rem; margin:0; }
+
+.cover-upload-feedback--pending { --feedback-accent:var(--accent-primary); --feedback-tint:var(--accent-glow); }
