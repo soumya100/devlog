@@ -8,6 +8,15 @@ const banner='https://res.cloudinary.com/example/image/upload/banner.png';
 const file=()=>new File(['fixture'],'banner.png',{type:'image/png'});
 describe('Profile media persistence',()=>{
   beforeEach(()=>{uploadImage.mockReset();uploadImage.mockResolvedValue(banner);});
+  test('avatar upload uses the shared square-crop compression profile',async()=>{
+    const save=vi.fn();
+    render(<EditProfileModal isOpen currentUser={{_id:'fixture',username:'google_user',avatar}} onClose={vi.fn()} onSave={save} onSaveMedia={vi.fn()}/>);
+    fireEvent.click(screen.getByRole('button',{name:'Upload Photo'}));
+    fireEvent.change(screen.getByLabelText('Choose profile avatar file'),{target:{files:[file()]}});
+    await vi.waitFor(()=>expect(uploadImage).toHaveBeenCalledWith(expect.any(File),{relative:true,maxDimension:512,quality:0.82,cropSquare:true}));
+    await vi.waitFor(()=>expect(screen.getByRole('img',{name:'google_user'})).toHaveAttribute('src',banner));
+    expect(save).not.toHaveBeenCalled();
+  });
   test('selected cover is previewed before upload finishes without changing the profile',async()=>{
     let finish;
     uploadImage.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
