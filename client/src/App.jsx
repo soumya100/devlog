@@ -1,11 +1,10 @@
 import React, { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Link } from 'react-router-dom';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { ToastContainer } from 'react-toastify';
-import 'react-toastify/dist/ReactToastify.css';
+import ThemedToastContainer from './components/ThemedToastContainer';
 
 import queryClient from './api/queryClient';
-import { ThemeProvider, useTheme } from './context/ThemeContext';
+import { ThemeProvider } from './context/ThemeContext';
 import { AuthProvider } from './context/AuthContext';
 import { SocketProvider } from './context/SocketContext';
 import Navbar from './components/Navbar';
@@ -52,24 +51,6 @@ const NewsletterCampaign = lazy(() => import('./pages/admin/NewsletterCampaign')
 // Route Guards
 import ProtectedRoute from './routes/ProtectedRoute';
 import AdminRoute from './routes/AdminRoute';
-
-const ThemedToastContainer = () => {
-  const { theme } = useTheme();
-  return (
-    <ToastContainer
-      position="bottom-right"
-      autoClose={3500}
-      hideProgressBar={false}
-      newestOnTop
-      closeOnClick
-      rtl={false}
-      pauseOnFocusLoss
-      draggable
-      pauseOnHover
-      theme={theme === 'dark' ? 'dark' : 'light'}
-    />
-  );
-};
 
 function App() {
   return (
