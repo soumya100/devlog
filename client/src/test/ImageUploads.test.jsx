@@ -19,8 +19,10 @@ describe('Article and profile image uploads',()=>{
   });
   test('optional image optimization failure falls back to the original file',async()=>{
     vi.stubGlobal('createImageBitmap',vi.fn(async()=>{throw new Error('Browser decoder failed');}));
-    expect(await uploadImage(file())).toBe(hosted);
-    expect(apiClient.post).toHaveBeenCalledWith('/uploads/image',{dataUrl:expect.stringMatching(/^data:image\/png;base64,/)});
+    const original=new File(['fixture'],'image.jpg',{type:'image/jpeg'});
+    expect(await uploadImage(original)).toBe(hosted);
+    expect(createImageBitmap).toHaveBeenCalledOnce();
+    expect(apiClient.post).toHaveBeenCalledWith('/uploads/image',{dataUrl:expect.stringMatching(/^data:image\/jpeg;base64,/)});
   });
   test('only accepts trusted storage responses',()=>{
     expect(resolveUploadedImage('/uploads/test.png',{relative:true})).toBe('/uploads/test.png');
@@ -73,6 +75,19 @@ describe('Article and profile image uploads',()=>{
       expect(drawImage).toHaveBeenCalledWith(expect.anything(),0,0,1920,960);
       expect(close).toHaveBeenCalledOnce();
       expect(apiClient.post).not.toHaveBeenCalled();
+    } finally {context.mockRestore();encode.mockRestore();}
+  });
+  test('shared avatar optimization crops without upscaling and submits the smaller payload',async()=>{
+    const close=vi.fn();
+    vi.stubGlobal('createImageBitmap',vi.fn(async()=>({width:1200,height:800,close})));
+    const drawImage=vi.fn();
+    const context=vi.spyOn(HTMLCanvasElement.prototype,'getContext').mockReturnValue({drawImage});
+    const encode=vi.spyOn(HTMLCanvasElement.prototype,'toDataURL').mockReturnValue('data:image/webp;base64,AAAA');
+    try {
+      await uploadImage(new File(['a'.repeat(200)],'avatar.jpg',{type:'image/jpeg'}),{maxDimension:512,quality:0.82,cropSquare:true});
+      expect(drawImage).toHaveBeenCalledWith(expect.anything(),200,0,800,800,0,0,512,512);
+      expect(encode).toHaveBeenCalledWith('image/webp',0.82);
+      expect(apiClient.post).toHaveBeenCalledWith('/uploads/image',{dataUrl:'data:image/webp;base64,AAAA'});
     } finally {context.mockRestore();encode.mockRestore();}
   });
   test.each(['image/gif','image/webp'])('preserves potentially animated %s',async(type)=>{
