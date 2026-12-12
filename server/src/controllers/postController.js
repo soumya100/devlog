@@ -5,13 +5,14 @@ const postVersionController = require('./postVersionController');
 
 const createPost = async (req, res, next) => {
   try {
-    const { title, content, excerpt, tags, coverImage, seoTitle, seoDescription, canonicalUrl, noIndex, scheduledAt } = req.body;
+    const { title, content, excerpt, tags, coverImage, coverDataUrl, seoTitle, seoDescription, canonicalUrl, noIndex, scheduledAt } = req.body;
     const post = await postService.createPost({
       title,
       content,
       excerpt,
       tags,
       coverImage,
+      coverDataUrl,
       seoTitle,
       seoDescription,
       canonicalUrl,
