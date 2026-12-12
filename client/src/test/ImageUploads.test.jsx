@@ -64,6 +64,7 @@ describe('Article and profile image uploads',()=>{
     expect(screen.getByRole('img',{name:'Article cover preview'})).toHaveAttribute('src','https://example.test/old.png');
     fireEvent.change(screen.getByLabelText('Choose article cover file'),{target:{files:[file()]}});
     await screen.findByText('Cover uploaded. Save your article to keep it.');
+    expect(screen.getByRole('status')).toHaveClass('cover-upload-feedback--success');
     expect(screen.getByRole('img',{name:'Article cover preview'})).toHaveAttribute('src',hosted);
     fireEvent.click(screen.getByRole('button',{name:'Remove'}));
     expect(screen.getByLabelText('Cover image (optional)')).toHaveValue('');
@@ -72,7 +73,12 @@ describe('Article and profile image uploads',()=>{
     apiClient.post.mockRejectedValueOnce(new Error('Storage unavailable'));
     render(<ArticleCoverField value="https://example.test/old.png" onChange={vi.fn()}/>);
     fireEvent.change(screen.getByLabelText('Choose article cover file'),{target:{files:[file()]}});
-    expect(await screen.findByRole('alert')).toHaveTextContent('Storage unavailable');
+    const alert=await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Upload failed');
+    expect(alert).toHaveTextContent('Storage unavailable');
+    expect(alert).toHaveClass('cover-upload-feedback--error');
+    expect(alert.querySelector('svg')).toBeInTheDocument();
+    expect(screen.getByLabelText('Choose article cover file')).toHaveAttribute('aria-describedby',alert.id);
     expect(screen.getByRole('img',{name:'Article cover preview'})).toHaveAttribute('src','https://example.test/old.png');
   });
   test('write mode renders all stored Markdown images, including after draft remount',()=>{
