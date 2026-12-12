@@ -1,5 +1,4 @@
-const fs = require('fs/promises');
-const path = require('path');
+const LocalImage = require('../models/LocalImage');
 const crypto = require('crypto');
 const env = require('../config/env');
 const logger = require('../utils/logger');
@@ -112,18 +111,9 @@ const storeImage = async (dataUrl, { managedCover = false } = {}) => {
       return { url, mimeType, size: buffer.length, publicId, cloud: env.CLOUDINARY_CLOUD_NAME };
     }
 
-    // Local filesystem storage is retained for development and automated tests only.
-    const uploadDirectory = path.resolve(env.UPLOAD_DIR);
-    // Enforce containment at the filesystem sink as defense in depth.
-    if (!/^[a-f0-9]{36}\.(?:jpg|png|webp|gif)$/.test(filename)) {
-      throw storageError(415, 'Invalid storage filename', 'IMAGE_VALIDATION_FAILED');
-    }
-    const target = path.resolve(uploadDirectory, filename);
-    if (!target.startsWith(uploadDirectory + path.sep)) {
-      throw storageError(415, 'Invalid storage path', 'IMAGE_VALIDATION_FAILED');
-    }
-    await fs.mkdir(uploadDirectory, { recursive: true, mode: 0o750 });
-    await fs.writeFile(target, buffer, { flag: 'wx', mode: 0o640 });
+    // Development/test storage is database-backed. No request bytes are
+    // written to the server filesystem, even in non-production mode.
+    await LocalImage.create({ name: filename, mimeType, bytes: buffer });
     return { url: `/uploads/${filename}`, mimeType, size: buffer.length };
   } catch (error) {
     if (error instanceof ImageValidationError) {
