@@ -12,6 +12,7 @@ const runEnvValidation = (overrides) => spawnSync(
       ...process.env,
       NODE_ENV: 'production',
       RENDER: '',
+      RENDER_EXTERNAL_URL: '',
       JWT_ACCESS_SECRET: 'A'.repeat(48),
       JWT_REFRESH_SECRET: 'B'.repeat(48),
       COOKIE_SECRET: 'C'.repeat(48),
@@ -32,6 +33,22 @@ describe('production environment configuration', () => {
       expect(result.stderr).toContain('Invalid NODE_ENV');
     }
   );
+
+  it.each(['development', 'test'])('refuses %s mode on Render, including preview services', (mode) => {
+    for (const marker of [{ RENDER: 'true' }, { RENDER_EXTERNAL_URL: 'https://fixture.onrender.com' }]) {
+      const result = runEnvValidation({ NODE_ENV: mode, ...marker });
+      expect(result.status).not.toBe(0);
+      expect(result.stderr).toContain('Render deployments require NODE_ENV=production');
+    }
+  });
+
+  it('defaults a hosted service without NODE_ENV to production and validates storage', () => {
+    const good = runEnvValidation({ NODE_ENV: '', RENDER: 'true' });
+    expect(good.status).toBe(0);
+    const bad = runEnvValidation({ NODE_ENV: '', RENDER: 'true', CLOUDINARY_API_SECRET: '' });
+    expect(bad.status).not.toBe(0);
+    expect(bad.stderr).toContain('persistent image storage');
+  });
 
   it('rejects the public placeholder secrets previously shipped in .env.example', () => {
     const result = runEnvValidation({

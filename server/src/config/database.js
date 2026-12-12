@@ -64,8 +64,8 @@ const connectDB = async (uriOverride = null) => {
       logger.info('Connected to MongoDB successfully.');
       return;
     } catch (err) {
-      if (env.NODE_ENV === 'production') {
-        logger.error('Production database connection failed. Refusing in-memory fallback.');
+      if (env.NODE_ENV === 'production' || env.STAGING_MODE) {
+        logger.error('Hosted or staging database connection failed. Refusing in-memory fallback.');
         throw err;
       }
       logger.warn(`External MongoDB connection failed: ${err.message}. Checking development fallback...`);
@@ -73,8 +73,8 @@ const connectDB = async (uriOverride = null) => {
   }
 
   // Embedded MongoDB is strictly a development/test convenience.
-  if (env.NODE_ENV === 'production') {
-    throw new Error('In-memory MongoDB is disabled in production.');
+  if (env.NODE_ENV === 'production' || env.STAGING_MODE) {
+    throw new Error('In-memory MongoDB is disabled in production and staging.');
   }
 
   try {

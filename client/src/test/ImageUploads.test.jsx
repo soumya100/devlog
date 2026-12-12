@@ -11,7 +11,7 @@ const hosted='https://res.cloudinary.com/example/image/upload/diagram.png';
 const file=()=>new File(['fixture'],'diagram.png',{type:'image/png'});
 describe('Article and profile image uploads',()=>{
   beforeEach(()=>{apiClient.post.mockReset();apiClient.post.mockResolvedValue({data:{url:hosted}});vi.stubGlobal('createImageBitmap',undefined);});
-  afterEach(()=>vi.unstubAllGlobals());
+  afterEach(()=>{vi.unstubAllGlobals();vi.unstubAllEnvs();});
   test.each([{type:'image/svg+xml',size:1},{type:'image/png',size:0},{type:'image/png',size:5242881}])('rejects unsupported or invalid file %j',input=>expect(()=>validateImageFile(input)).toThrow());
   test('uploads an image to the existing authenticated API',async()=>{
     expect(await uploadImage(file())).toBe(hosted);
@@ -30,6 +30,17 @@ describe('Article and profile image uploads',()=>{
     expect(()=>resolveUploadedImage('https://res.cloudinary.com/example/image/private/diagram.png')).toThrow();
     expect(()=>resolveUploadedImage(hosted+'?__cld_token__=temporary')).toThrow();
     expect(()=>resolveUploadedImage('https://res.cloudinary.com/example/image/upload/s--sig--/diagram.png')).toThrow();
+  });
+  test('production cover upload rejects temporary storage and preserves the previous cover',async()=>{
+    vi.stubEnv('PROD',true);
+    apiClient.post.mockResolvedValueOnce({data:{url:'/uploads/temporary.png'}});
+    const change=vi.fn();
+    render(<ArticleCoverField value={hosted} onChange={change}/>);
+    fireEvent.change(screen.getByLabelText('Choose article cover file'),{target:{files:[file()]}});
+    expect(await screen.findByRole('alert')).toHaveTextContent('temporary upload URL');
+    expect(change).not.toHaveBeenCalled();
+    expect(screen.getByRole('img',{name:'Article cover preview'})).toHaveAttribute('src',hosted);
+    expect(screen.queryByText('Cover uploaded. Save your article to keep it.')).not.toBeInTheDocument();
   });
   test('article cover previews a selected file while storage is pending',async()=>{
     let finish;
