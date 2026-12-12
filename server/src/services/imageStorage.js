@@ -114,8 +114,16 @@ const storeImage = async (dataUrl, { managedCover = false } = {}) => {
 
     // Local filesystem storage is retained for development and automated tests only.
     const uploadDirectory = path.resolve(env.UPLOAD_DIR);
+    // Enforce containment at the filesystem sink as defense in depth.
+    if (!/^[a-f0-9]{36}\.(?:jpg|png|webp|gif)$/.test(filename)) {
+      throw storageError(415, 'Invalid storage filename', 'IMAGE_VALIDATION_FAILED');
+    }
+    const target = path.resolve(uploadDirectory, filename);
+    if (!target.startsWith(uploadDirectory + path.sep)) {
+      throw storageError(415, 'Invalid storage path', 'IMAGE_VALIDATION_FAILED');
+    }
     await fs.mkdir(uploadDirectory, { recursive: true, mode: 0o750 });
-    await fs.writeFile(path.join(uploadDirectory, filename), buffer, { flag: 'wx', mode: 0o640 });
+    await fs.writeFile(target, buffer, { flag: 'wx', mode: 0o640 });
     return { url: `/uploads/${filename}`, mimeType, size: buffer.length };
   } catch (error) {
     if (error instanceof ImageValidationError) {
