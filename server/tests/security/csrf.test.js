@@ -55,6 +55,30 @@ describe('Session-bound browser CSRF protection', () => {
       expect(res.body.data?.csrfToken).toBeUndefined();
     }
   });
+
+  test('existing legacy nonce is an additional binding, not a requirement for new sessions', async () => {
+    const legacy = 'a'.repeat(64);
+    const other = 'b'.repeat(64);
+    const csrf = await request(app).post(endpoint).set('Origin', origin)
+      .set('Cookie', 'accessToken=fixture; csrfToken=' + legacy).send({});
+    expect(csrf.status).toBe(200);
+    const token = csrf.body.data.csrfToken;
+    const mutate = cookie => request(app).patch('/api/v1/auth/profile')
+      .set('Origin', origin).set('Cookie', cookie).set('X-CSRF-Token', token).send({bio:'example'});
+    expect((await mutate('accessToken=fixture; csrfToken=' + legacy)).status).toBe(401);
+    for (const cookie of ['accessToken=fixture; csrfToken=' + other, 'accessToken=fixture']) {
+      const res = await mutate(cookie);
+      expect(res.status).toBe(403); tokenError(res);
+    }
+    const fresh = await request(app).post(endpoint).set('Origin', origin)
+      .set('Cookie', 'accessToken=fixture').send({});
+    expect(fresh.headers['set-cookie']).toBeUndefined();
+    expect(fresh.body.data.csrfToken).not.toBe(token);
+    const res = await request(app).patch('/api/v1/auth/profile').set('Origin', origin)
+      .set('Cookie', 'accessToken=fixture').set('X-CSRF-Token', fresh.body.data.csrfToken).send({bio:'example'});
+    expect(res.status).toBe(401);
+  });
+
   test('preflight allows the CSRF request header', async () => {
     const res = await request(app).options('/api/v1/auth/profile').set('Origin',origin).set('Access-Control-Request-Method','PATCH').set('Access-Control-Request-Headers','x-csrf-token');
     expect(res.status).toBe(204);
