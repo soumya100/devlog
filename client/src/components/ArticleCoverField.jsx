@@ -13,7 +13,10 @@ export default function ArticleCoverField({value='',onChange,file=null,onFileCha
     if(typeof URL.createObjectURL!=='function')return;
     // A browser-created object URL, never a user-supplied URL or raw reader result.
     const url=URL.createObjectURL(file);
-    setPreview({file,url});
+    // Never retain a complete URL as preview state. The rendered scheme is
+    // constant, so even an unexpected input cannot become a javascript: URL.
+    if(!url.startsWith('blob:')){URL.revokeObjectURL(url);return;}
+    setPreview({file,objectKey:url.slice(5)});
     return ()=>URL.revokeObjectURL(url);
   },[file]);
   const choose=event=>{
@@ -51,6 +54,6 @@ export default function ArticleCoverField({value='',onChange,file=null,onFileCha
       <span className="cover-upload-feedback-icon" aria-hidden="true">{failure?<AlertCircle size={18}/>:<Info size={18}/>}</span>
       <div className="cover-upload-feedback-content"><strong>{failure?'Cover image error':'Ready to upload'}</strong><p>{message}</p></div>
     </div>}
-    {file&&preview?.file===file?<span className="article-image-frame"><img className="cover-image-preview" src={preview.url} alt="Article cover preview"/></span>:!file&&value&&!error&&<ArticleImage className="cover-image-preview" src={value} alt="Article cover preview" loading="eager"/>}
+    {file&&preview?.file===file?<span className="article-image-frame"><img className="cover-image-preview" src={'blob:'+preview.objectKey} alt="Article cover preview"/></span>:!file&&value&&!error&&<ArticleImage className="cover-image-preview" src={value} alt="Article cover preview" loading="eager"/>}
   </div>;
 }
