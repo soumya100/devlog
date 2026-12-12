@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 
 export function normalizeArticleImageUrl(value) {
   if (typeof value !== 'string' || !value.trim()) return null;
+  if (!import.meta.env.PROD && /^\/uploads\/[a-f0-9]{36}\.(?:jpg|png|webp|gif)$/.test(value)) return new URL(value, window.location.origin).href;
   try {
     const url = new URL(value.trim());
     if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) return null;
