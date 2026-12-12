@@ -39,22 +39,29 @@ describe('Article and profile image uploads',()=>{
     return <ArticleCoverField value={value} onChange={setValue} file={selected} onFileChange={setSelected}/>;
   }
   test('cover selection and removal never call the upload endpoint',async()=>{
-    const create=vi.fn(()=> 'blob:cover-preview');
-    const revoke=vi.fn();
-    const originalCreate=URL.createObjectURL,originalRevoke=URL.revokeObjectURL;
-    URL.createObjectURL=create;URL.revokeObjectURL=revoke;
+    const close=vi.fn(),drawImage=vi.fn();
+    vi.stubGlobal('createImageBitmap',vi.fn(async()=>({width:1200,height:600,close})));
+    const context=vi.spyOn(HTMLCanvasElement.prototype,'getContext').mockReturnValue({drawImage});
+    const originalCreate=URL.createObjectURL;
+    const objectUrl=vi.fn(()=>{throw new Error('Preview must not construct a URL');});
+    URL.createObjectURL=objectUrl;
     try {
-    render(<CoverHarness initial={hosted}/>);
-    fireEvent.change(screen.getByLabelText('Choose article cover file'),{target:{files:[file()]}});
-    expect((await screen.findByRole('img',{name:'Article cover preview'})).getAttribute('src')).toMatch(/^(blob:|data:image\/png)/);
-    expect(screen.getByRole('status')).toHaveTextContent('only when you save or publish');
-    expect(apiClient.post).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button',{name:'Remove'}));
-    expect(screen.getByLabelText('Cover image (optional)')).toHaveValue('');
-    expect(screen.queryByRole('img',{name:'Article cover preview'})).not.toBeInTheDocument();
-    expect(apiClient.post).not.toHaveBeenCalled();
-    expect(revoke).toHaveBeenCalledWith('blob:cover-preview');
-    } finally {URL.createObjectURL=originalCreate;URL.revokeObjectURL=originalRevoke;}
+      render(<CoverHarness initial={hosted}/>);
+      fireEvent.change(screen.getByLabelText('Choose article cover file'),{target:{files:[file()]}});
+      const preview=await screen.findByRole('img',{name:'Article cover preview'});
+      await vi.waitFor(()=>expect(preview).toHaveAttribute('data-preview-ready','true'));
+      expect(preview.tagName).toBe('CANVAS');
+      expect(preview).not.toHaveAttribute('src');
+      expect(drawImage).toHaveBeenCalledWith(expect.anything(),0,0,960,480);
+      expect(close).toHaveBeenCalledOnce();
+      expect(objectUrl).not.toHaveBeenCalled();
+      expect(screen.getByRole('status')).toHaveTextContent('only when you save or publish');
+      expect(apiClient.post).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button',{name:'Remove'}));
+      expect(screen.getByLabelText('Cover image (optional)')).toHaveValue('');
+      expect(screen.queryByRole('img',{name:'Article cover preview'})).not.toBeInTheDocument();
+      expect(apiClient.post).not.toHaveBeenCalled();
+    } finally {context.mockRestore();URL.createObjectURL=originalCreate;}
   });
   test('invalid selection preserves the previous cover and displays an error',async()=>{
     render(<CoverHarness initial={hosted}/>);
