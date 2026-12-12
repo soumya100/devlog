@@ -1,36 +1,36 @@
 const crypto = require('node:crypto');
 const env = require('../config/env');
 
-const hex = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value) && value.length === 64;
-const cookieName = () => env.NODE_ENV === 'production' ? '__Host-csrfToken' : 'csrfToken';
+const WINDOW_MS = 5 * 60 * 1000;
+const hex = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 const cookieValue = (req, name) => req.cookies?.[name] || req.signedCookies?.[name] || '';
-function tokenFor(nonce, req) {
-  // Bind to the current browser session, including refresh-only sessions.
-  // Auth cookies remain HttpOnly and are never returned in the CSRF response.
+function tokenFor(req, window) {
+  // Prefer the rotating refresh cookie: access-token expiry alone must not
+  // invalidate an otherwise valid CSRF token. No separate cookie is required,
+  // so a proxy stripping Set-Cookie from a GET cannot break authentication.
+  const refresh = cookieValue(req, 'refreshToken');
+  const access = cookieValue(req, 'accessToken');
+  const scope = refresh ? ['refresh', refresh] : access ? ['access', access] : ['anonymous'];
   return crypto.createHmac('sha256', env.COOKIE_SECRET)
-    .update(JSON.stringify(['devlog-csrf-v1', nonce, cookieValue(req,'refreshToken'), cookieValue(req,'accessToken')]))
+    .update(JSON.stringify(['devlog-csrf-v2', window, ...scope]))
     .digest('hex');
 }
 
 function issueCsrfToken(req, res) {
-  let nonce = req.cookies?.[cookieName()];
-  if (!hex(nonce)) {
-    nonce = crypto.randomBytes(32).toString('hex');
-    const production = env.NODE_ENV === 'production';
-    res.cookie(cookieName(), nonce, {
-      httpOnly: true, secure: production, sameSite: production ? 'none' : 'lax',
-      path: '/', maxAge: 7 * 24 * 60 * 60 * 1000,
-      ...(production ? { partitioned: true } : {}),
-    });
-  }
+  // Anonymous bootstrap tokens carry no authority: browser writes still require
+  // a trusted Origin and the non-simple X-CSRF-Token header. A token issued
+  // without session cookies cannot authorize a cookie-authenticated mutation.
   res.set('Cache-Control', 'private, no-store');
   res.set('Pragma', 'no-cache');
-  return res.json({ success: true, data: { csrfToken: tokenFor(nonce, req) } });
+  return res.json({ success: true, data: { csrfToken: tokenFor(req, Math.floor(Date.now() / WINDOW_MS)) } });
 }
 
-function verifyCsrfToken(nonce, presented, req) {
-  if (!hex(nonce) || !hex(presented)) return false;
-  return crypto.timingSafeEqual(Buffer.from(presented, 'hex'), Buffer.from(tokenFor(nonce, req), 'hex'));
+function verifyCsrfToken(presented, req) {
+  if (!hex(presented)) return false;
+  const window = Math.floor(Date.now() / WINDOW_MS);
+  const received = Buffer.from(presented, 'hex');
+  return [window, window - 1].some(value =>
+    crypto.timingSafeEqual(received, Buffer.from(tokenFor(req, value), 'hex')));
 }
 
 module.exports = { issueCsrfToken, verifyCsrfToken };
