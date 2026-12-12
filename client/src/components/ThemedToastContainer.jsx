@@ -1,5 +1,5 @@
 import React from 'react';
-import { ToastContainer } from 'react-toastify';
+import { ToastContainer, Slide } from 'react-toastify';
 import { Check, X, Info, AlertTriangle, AlertCircle, Loader2 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import 'react-toastify/dist/ReactToastify.css';
@@ -34,6 +34,7 @@ export default function ThemedToastContainer() {
       className="devlog-toast-container"
       toastClassName="devlog-toast"
       position="bottom-right"
+      transition={Slide}
       autoClose={3500}
       hideProgressBar={false}
       newestOnTop
