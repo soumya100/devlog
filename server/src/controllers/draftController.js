@@ -89,13 +89,15 @@ const updateDraft = async (req, res, next) => {
     if (typeof updates.title === 'string' && updates.title.length > 200) { const error = new Error('Title cannot exceed 200 characters'); error.statusCode = 400; error.code = 'VALIDATION_ERROR'; throw error; }
     if (typeof updates.excerpt === 'string' && updates.excerpt.length > 300) { const error = new Error('Excerpt cannot exceed 300 characters'); error.statusCode = 400; error.code = 'VALIDATION_ERROR'; throw error; }
     if (typeof updates.coverImage === 'string' && updates.coverImage.length > 500) { const error = new Error('Cover image reference cannot exceed 500 characters'); error.statusCode = 400; error.code = 'VALIDATION_ERROR'; throw error; }
-    const filter = { _id: new mongoose.Types.ObjectId(req.params.id), $or: [{ author: req.user._id }, { collaborators: req.user._id }] };
-    if (Number.isInteger(req.body.revision)) filter.revision = req.body.revision;
+    const draftId = new mongoose.Types.ObjectId(req.params.id);
+    const actorId = new mongoose.Types.ObjectId(String(req.user._id));
+    const filter = { _id: draftId, $or: [{ author: actorId }, { collaborators: actorId }] };
+    if (Number.isSafeInteger(req.body.revision)) filter.revision = { $eq: Number(req.body.revision) };
     // Authorize and check revision before an external upload. Match the same
     // revision on the eventual write, even for older clients without one.
     const before = await Draft.findOne(filter).select('author coverImage revision');
     if (before) {
-      filter.revision = before.revision;
+      filter.revision = { $eq: Number(before.revision) };
       if (req.body.coverDataUrl !== undefined) updates.coverImage = await createCover(req.body.coverDataUrl, before.author);
     }
     const draft = before && await Draft.findOneAndUpdate(
