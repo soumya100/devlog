@@ -2,7 +2,7 @@ const crypto = require('node:crypto');
 const env = require('../config/env');
 
 const WINDOW_MS = 5 * 60 * 1000;
-const hex = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
+const hex = value => typeof value === 'string' && value.length === 64 && /^[a-f0-9]{64}$/.test(value);
 const cookieValue = (req, name) => req.cookies?.[name] || req.signedCookies?.[name] || '';
 function tokenFor(req, window) {
   // Prefer the rotating refresh cookie: access-token expiry alone must not
