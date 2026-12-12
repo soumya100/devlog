@@ -8,7 +8,9 @@ dotenv.config({ path: path.resolve(__dirname, '../../.env'), quiet: true });
 dotenv.config({ path: path.resolve(__dirname, '../../../.env'), quiet: true });
 
 const suppliedNodeEnv = process.env.NODE_ENV;
-const NODE_ENV = (suppliedNodeEnv || (process.env.RENDER === 'true' ? 'production' : 'development'))
+// Render web services and previews must not run with local development defaults.
+const hosted = process.env.RENDER === 'true' || Boolean(process.env.RENDER_EXTERNAL_URL);
+const NODE_ENV = (suppliedNodeEnv || (hosted ? 'production' : 'development'))
   .trim();
 const supportedNodeEnvironments = new Set(['development', 'test', 'production']);
 
@@ -16,6 +18,10 @@ if (!supportedNodeEnvironments.has(NODE_ENV)) {
   throw new Error(
     `Invalid NODE_ENV "${suppliedNodeEnv}". Use exactly development, test, or production.`
   );
+}
+
+if (hosted && NODE_ENV !== 'production') {
+  throw new Error('Render deployments require NODE_ENV=production. Refusing temporary database and image storage.');
 }
 
 const isProduction = NODE_ENV === 'production';
