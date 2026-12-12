@@ -32,6 +32,9 @@ const oauthLimiter = createLimiter({ windowMs: env.AUTH_RATE_LIMIT_WINDOW_MS, ma
 const newsletterLimiter = createLimiter({ windowMs: 60 * 60 * 1000, max: 10, message: 'Newsletter subscription rate limit reached.', code: 'NEWSLETTER_RATE_LIMIT_EXCEEDED' });
 const aiRequestLimiter = createLimiter({ windowMs: 60 * 1000, max: 10, message: 'AI request rate limit reached.', code: 'AI_RATE_LIMIT_EXCEEDED' });
 const uploadCreationLimiter = createLimiter({ windowMs: 5 * 60 * 1000, max: 20, message: 'Upload rate limit reached. Please wait before uploading again.', code: 'UPLOAD_RATE_LIMIT_EXCEEDED' });
+const coverUploadLimiter = (req, res, next) => req.body?.coverDataUrl !== undefined ? uploadCreationLimiter(req, res, next) : next();
+const profileMediaRateLimiter = createLimiter({ windowMs:5*60*1000,max:10,message:'Profile image upload limit reached. Please try again later.',code:'PROFILE_MEDIA_RATE_LIMIT_EXCEEDED' });
+const profileMediaLimiter = (req,res,next) => req.body?.avatarDataUrl !== undefined || req.body?.coverPhotoDataUrl !== undefined ? profileMediaRateLimiter(req,res,next) : next();
 const uploadReadLimiter = createLimiter({ windowMs: 60 * 1000, max: 120, message: 'Too many upload requests. Please try again shortly.', code: 'UPLOAD_READ_RATE_LIMIT_EXCEEDED' });
 const communityReportLimiter = createLimiter({ windowMs: 5 * 60 * 1000, max: 10, message: 'Content report rate limit reached. Please wait before submitting another report.', code: 'REPORT_RATE_LIMIT_EXCEEDED' });
 const draftCreationLimiter = createLimiter({ windowMs: 5 * 60 * 1000, max: 30, message: 'Draft creation rate limit reached. Please wait before saving or publishing drafts.', code: 'DRAFT_RATE_LIMIT_EXCEEDED' });
@@ -42,5 +45,5 @@ const importCreationLimiter = createLimiter({ windowMs: 5 * 60 * 1000, max: 5, m
 
 module.exports = {
   apiLimiter, authLimiter, registerLimiter, loginLimiter, refreshLimiter, recoveryLimiter, oauthLimiter, uploadReadLimiter,
-  viewTrackingLimiter, newsletterLimiter, aiRequestLimiter, uploadCreationLimiter, communityReportLimiter, draftCreationLimiter, postCreationLimiter, commentCreationLimiter, importCreationLimiter,
+  viewTrackingLimiter, newsletterLimiter, aiRequestLimiter, uploadCreationLimiter, coverUploadLimiter, profileMediaLimiter, communityReportLimiter, draftCreationLimiter, postCreationLimiter, commentCreationLimiter, importCreationLimiter,
 };

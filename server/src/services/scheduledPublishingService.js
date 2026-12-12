@@ -1,5 +1,6 @@
 const Post = require('../models/Post');
 const logger = require('../utils/logger');
+const { cleanupDueCovers } = require('./coverMedia');
 
 let interval = null;
 let running = false;
@@ -20,6 +21,7 @@ const publishDuePosts = async () => {
       );
     }
     if (duePosts.length) logger.info(`Scheduled publishing processed ${duePosts.length} due article(s)`);
+    await cleanupDueCovers();
   } catch (error) {
     logger.error('Scheduled publishing worker failed', { error: error.message });
   } finally {

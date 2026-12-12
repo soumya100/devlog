@@ -10,7 +10,7 @@ const {
   verifyOtpSchema,
   updateProfileSchema,
 } = require('../validators/authValidator');
-const { registerLimiter, loginLimiter, refreshLimiter, recoveryLimiter, oauthLimiter } = require('../middleware/rateLimiter');
+const { registerLimiter, loginLimiter, refreshLimiter, recoveryLimiter, oauthLimiter, profileMediaLimiter } = require('../middleware/rateLimiter');
 const { requireAuth } = require('../middleware/auth');
 const env = require('../config/env');
 
@@ -28,7 +28,7 @@ router.post('/reset-password/:token', recoveryLimiter, validate(resetPasswordSch
 
 // Current user profile & account updates
 router.get('/me', requireAuth, authController.getMe);
-router.patch('/profile', requireAuth, validate(updateProfileSchema), authController.updateProfile);
+router.patch('/profile', requireAuth, validate(updateProfileSchema), profileMediaLimiter, authController.updateProfile);
 
 // Live Google OAuth 2.0 endpoints
 router.get('/google', authController.googleAuth);

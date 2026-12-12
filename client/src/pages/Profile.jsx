@@ -329,7 +329,6 @@ const Profile = () => {
         onClose={() => setEditProfileOpen(false)}
         currentUser={user}
         onSave={handleSaveProfile}
-        onSaveMedia={persistProfile}
         isLoading={updateProfileMutation.isPending}
       />
     </div>

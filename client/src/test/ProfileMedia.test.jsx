@@ -1,53 +1,49 @@
-import React,{useState} from 'react';
-import {render,screen,fireEvent,act} from '@testing-library/react';
+import React from 'react';
+import {render,screen,fireEvent,waitFor} from '@testing-library/react';
 import EditProfileModal from '../components/EditProfileModal';
-import {uploadImage} from '../services/imageUpload';
-vi.mock('../services/imageUpload',()=>({uploadImage:vi.fn(),IMAGE_ACCEPT:'image/jpeg,image/png,image/webp,image/gif',resolveUploadedImage:vi.fn()}));
+import {prepareImageData,uploadImage} from '../services/imageUpload';
+vi.mock('../services/imageUpload',()=>({prepareImageData:vi.fn(),uploadImage:vi.fn(),validateImageFile:vi.fn(),IMAGE_ACCEPT:'image/jpeg,image/png,image/webp,image/gif'}));
 const avatar='https://lh3.googleusercontent.com/a/fixture=s96-c';
-const banner='https://res.cloudinary.com/example/image/upload/banner.png';
-const file=()=>new File(['fixture'],'banner.png',{type:'image/png'});
-describe('Profile media persistence',()=>{
-  beforeEach(()=>{uploadImage.mockReset();uploadImage.mockResolvedValue(banner);});
-  test('selected cover is previewed before upload finishes without changing the profile',async()=>{
-    let finish;
-    uploadImage.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
-    const save=vi.fn(async patch=>patch);
-    render(<EditProfileModal isOpen currentUser={{_id:'fixture',username:'google_user',avatar}} onClose={vi.fn()} onSave={vi.fn()} onSaveMedia={save}/>);
+const data='data:image/png;base64,AAAA';
+const user={_id:'fixture',username:'google_user',avatar,bio:'Original bio',coverPhoto:''};
+const file=()=>new File(['fixture'],'photo.png',{type:'image/png'});
+describe('Deferred profile media',()=>{
+  beforeEach(()=>{prepareImageData.mockReset();prepareImageData.mockResolvedValue(data);uploadImage.mockReset();});
+  test('selects both images locally and submits together only on Save Profile',async()=>{
+    const save=vi.fn().mockResolvedValue(user),close=vi.fn();
+    render(<EditProfileModal isOpen currentUser={user} onClose={close} onSave={save}/>);
+    fireEvent.click(screen.getByRole('button',{name:'Upload Photo'}));
+    fireEvent.change(screen.getByLabelText('Choose profile avatar file'),{target:{files:[file()]}});
     fireEvent.change(screen.getByLabelText('Choose profile cover picture'),{target:{files:[file()]}});
-    const image=await screen.findByRole('img',{name:'Profile cover picture'});
-    expect(image.getAttribute('src')).toMatch(/^(blob:|data:image\/png)/);
-    expect(save).not.toHaveBeenCalled();
-    await act(async()=>finish(banner));
-    expect(await screen.findByText('Cover picture saved.')).toBeInTheDocument();
-    expect(screen.getByRole('img',{name:'Profile cover picture'})).toHaveAttribute('src',banner);
+    await waitFor(()=>expect(screen.getByRole('img',{name:'Profile cover picture'}).getAttribute('src')).toMatch(/^(blob:|data:image\/png)/));
+    expect(prepareImageData).not.toHaveBeenCalled();expect(uploadImage).not.toHaveBeenCalled();expect(save).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button',{name:'Save Profile'}));
+    await waitFor(()=>expect(save).toHaveBeenCalledWith(expect.objectContaining({avatarDataUrl:data,coverPhotoDataUrl:data,bio:'Original bio'})));
+    expect(prepareImageData).toHaveBeenCalledWith(expect.any(File),{maxDimension:512,quality:0.82,cropSquare:true});
+    expect(prepareImageData).toHaveBeenCalledWith(expect.any(File),{maxDimension:1600,quality:0.84});
+    expect(uploadImage).not.toHaveBeenCalled();
+    await waitFor(()=>expect(close).toHaveBeenCalled());
   });
-  test('cover upload saves only the cover, retains OAuth avatar and unsaved bio',async()=>{
-    const save=vi.fn(),close=vi.fn(),media=vi.fn();
-    function Harness(){
-      const [user,setUser]=useState({_id:'fixture',username:'google_user',avatar,bio:'Original bio',coverPhoto:''});
-      return <EditProfileModal isOpen currentUser={user} onClose={close} onSave={save} onSaveMedia={async patch=>{media(patch);const next={...user,...patch};setUser(next);return next;}}/>;
-    }
-    render(<Harness/>);
-    const bio=screen.getByLabelText('Bio / About Yourself');
-    fireEvent.change(bio,{target:{value:'Unsaved bio edit'}});
+  test('removing an unsaved cover makes no upload or profile request',async()=>{
+    const save=vi.fn();
+    render(<EditProfileModal isOpen currentUser={user} onClose={vi.fn()} onSave={save}/>);
     fireEvent.change(screen.getByLabelText('Choose profile cover picture'),{target:{files:[file()]}});
-    expect(await screen.findByText('Cover picture saved.')).toBeInTheDocument();
-    expect(media).toHaveBeenCalledWith({coverPhoto:banner});
-    expect(screen.getByRole('img',{name:'Profile cover picture'})).toHaveAttribute('src',banner);
-    expect(screen.getByRole('img',{name:'google_user'})).toHaveAttribute('src',avatar);
-    expect(bio).toHaveValue('Unsaved bio edit');
+    fireEvent.click(screen.getByRole('button',{name:'Remove cover'}));
+    expect(prepareImageData).not.toHaveBeenCalled();expect(save).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button',{name:'Save Profile'}));
+    await waitFor(()=>expect(save).toHaveBeenCalled());
+    expect(save.mock.calls[0][0]).not.toHaveProperty('coverPhotoDataUrl');
+    expect(save.mock.calls[0][0]).not.toHaveProperty('avatar');
+  });
+  test('failed save retains selection for retry',async()=>{
+    const save=vi.fn().mockRejectedValueOnce(new Error('Profile save failed')).mockResolvedValue(user),close=vi.fn();
+    render(<EditProfileModal isOpen currentUser={user} onClose={close} onSave={save}/>);
+    fireEvent.change(screen.getByLabelText('Choose profile cover picture'),{target:{files:[file()]}});
+    fireEvent.click(screen.getByRole('button',{name:'Save Profile'}));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Profile save failed');
     expect(close).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button',{name:'Save Profile'}));
-    expect(save).toHaveBeenCalledWith(expect.objectContaining({bio:'Unsaved bio edit'}));
-    expect(save.mock.calls[0][0]).not.toHaveProperty('avatar');
-    expect(save.mock.calls[0][0]).not.toHaveProperty('coverPhoto');
-  });
-  test('failed cover save leaves previous cover and avatar intact and shows error',async()=>{
-    const previous='https://res.cloudinary.com/example/image/upload/previous.png';
-    render(<EditProfileModal isOpen currentUser={{_id:'fixture',username:'google_user',avatar,coverPhoto:previous}} onClose={vi.fn()} onSave={vi.fn()} onSaveMedia={vi.fn().mockRejectedValue(new Error('Profile save failed'))}/>);
-    fireEvent.change(screen.getByLabelText('Choose profile cover picture'),{target:{files:[file()]}});
-    expect(await screen.findByRole('alert')).toHaveTextContent('Profile save failed');
-    expect(screen.getByRole('img',{name:'Profile cover picture'})).toHaveAttribute('src',previous);
-    expect(screen.getByRole('img',{name:'google_user'})).toHaveAttribute('src',avatar);
+    await waitFor(()=>expect(save).toHaveBeenCalledTimes(2));
+    expect(save.mock.calls[1][0].coverPhotoDataUrl).toBe(data);
   });
 });

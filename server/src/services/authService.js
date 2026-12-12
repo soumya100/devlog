@@ -8,6 +8,8 @@ const { recordActivity } = require('../middleware/activityLogger');
 const env = require('../config/env');
 const logger = require('../utils/logger');
 const emailService = require('../utils/emailService');
+const { createCover, releaseCover } = require('./coverMedia');
+const { parseImageData } = require('./imageData');
 
 /**
  * Register a new user
@@ -579,7 +581,7 @@ const resetPassword = async ({ token, newPassword, req }) => {
 /**
  * Update authenticated user profile (bio, avatar)
  */
-const updateProfile = async ({ userId, bio, avatar, displayName, headline, location, website, coverPhoto, req }) => {
+const updateProfile = async ({ userId, bio, avatar, avatarDataUrl, displayName, headline, location, website, coverPhoto, coverPhotoDataUrl, req }) => {
   const user = await User.findById(userId);
   if (!user) {
     const error = new Error('User not found');
@@ -588,6 +590,13 @@ const updateProfile = async ({ userId, bio, avatar, displayName, headline, locat
     throw error;
   }
 
+  if (avatarDataUrl !== undefined) parseImageData(avatarDataUrl);
+  if (coverPhotoDataUrl !== undefined) parseImageData(coverPhotoDataUrl);
+  const oldAvatar=user.avatar, oldCover=user.coverPhoto;
+  const created=[];
+  try {
+    if (avatarDataUrl !== undefined) { avatar=await createCover(avatarDataUrl,user._id,'avatar');created.push(avatar); }
+    if (coverPhotoDataUrl !== undefined) { coverPhoto=await createCover(coverPhotoDataUrl,user._id,'profileCover');created.push(coverPhoto); }
   if (typeof bio === 'string') {
     user.bio = bio.trim().slice(0, 250);
   }
@@ -602,6 +611,12 @@ const updateProfile = async ({ userId, bio, avatar, displayName, headline, locat
   }
 
   await user.save();
+  } catch(error) {
+    for(const url of created) await releaseCover(url,user._id);
+    throw error;
+  }
+  if(oldAvatar!==user.avatar) await releaseCover(oldAvatar,user._id);
+  if(oldCover!==user.coverPhoto) await releaseCover(oldCover,user._id);
 
   if (req) {
     recordActivity({

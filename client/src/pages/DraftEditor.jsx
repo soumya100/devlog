@@ -1,5 +1,5 @@
 import ArticleCoverField from '../components/ArticleCoverField';
-import { uploadImage } from '../services/imageUpload';
+import { uploadImage, prepareImageData } from '../services/imageUpload';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Save, Send, FileText, Loader2 } from 'lucide-react';
@@ -25,13 +25,16 @@ const DraftEditor = () => {
   const [content, setContent] = useState('');
   const [excerpt, setExcerpt] = useState('');
   const [coverImage, setCoverImage] = useState('');
+  const [coverFile,setCoverFile]=useState(null);
+  const [coverDirty,setCoverDirty]=useState(false);
   const [coverUploading,setCoverUploading]=useState(false);
+  const explicitSave=useRef(false);
   const [inlineUploading,setInlineUploading]=useState(false);
   const imageUploading=coverUploading||inlineUploading;
   const [tagsInput, setTagsInput] = useState('');
   const [loaded, setLoaded] = useState(false);
   const [revision, setRevision] = useState(0);
-  const busy = createDraft.isPending || updateDraft.isPending || publishDraft.isPending;
+  const busy = coverUploading || createDraft.isPending || updateDraft.isPending || publishDraft.isPending;
   const isDraftOwner = !isEditing || Boolean(draft?.author && user?._id === String(draft.author._id || draft.author));
   const autosaveTimer = useRef(null);
   const lastSaved = useRef('');
@@ -106,21 +109,26 @@ const DraftEditor = () => {
   });
 
   const save = async () => {
+    const current=payload();
+    if(coverFile) current.coverDataUrl=await prepareImageData(coverFile);
     if (isEditing) {
-      const result = await updateDraft.mutateAsync({ id, ...payload(), revision });
+      const result = await updateDraft.mutateAsync({ id, ...current, revision });
       setRevision(result.data?.revision ?? revision + 1);
+      setCoverImage(result.data?.coverImage||'');setCoverFile(null);setCoverDirty(false);
       return result.data;
     }
-    const result = await createDraft.mutateAsync(payload());
+    const result = await createDraft.mutateAsync(current);
+    setCoverImage(result.data?.coverImage||'');setCoverFile(null);setCoverDirty(false);
     return result.data;
   };
 
   const handleSave = async () => {
-    if (imageUploading) return;
+    if (imageUploading||busy||explicitSave.current) return;
+    explicitSave.current=true;setCoverUploading(true);clearTimeout(autosaveTimer.current);
     setSaveError('');
     try {
       const saved = await save();
-      lastSaved.current = JSON.stringify(payload());
+      lastSaved.current = JSON.stringify({...payload(),coverImage:saved?.coverImage||''});
       setAutosaveStatus('Saved to your account');
       if (!isEditing && saved?._id) navigate('/drafts/' + saved._id + '/edit', { replace: true });
     } catch (error) {
@@ -128,13 +136,13 @@ const DraftEditor = () => {
       setSaveError(message);
       setAutosaveStatus('Save failed — your changes are still on this page');
       toast.error(message);
-    }
+    } finally {explicitSave.current=false;setCoverUploading(false);}
   };
 
   const persistDraft = useCallback(async () => {
     const current = payload();
     const serialized = JSON.stringify(current);
-    if (serialized === lastSaved.current || busy || imageUploading) return;
+    if (serialized === lastSaved.current || busy || imageUploading || coverDirty || explicitSave.current) return;
     try {
       setAutosaveStatus('Saving to your account…');
       if (isEditing) {
@@ -150,23 +158,24 @@ const DraftEditor = () => {
     } catch {
       setAutosaveStatus('Autosave failed — use Save draft to retry');
     }
-  }, [title, content, excerpt, coverImage, tagsInput, isEditing, id, busy, imageUploading, updateDraft, createDraft, navigate, revision]);
+  }, [title, content, excerpt, coverImage, tagsInput, isEditing, id, busy, imageUploading, coverDirty, updateDraft, createDraft, navigate, revision]);
 
   useEffect(() => {
-    if (!loaded || imageUploading) return undefined;
+    if (!loaded || imageUploading || coverDirty) return undefined;
     if (autosaveTimer.current) window.clearTimeout(autosaveTimer.current);
     autosaveTimer.current = window.setTimeout(persistDraft, 1200);
     return () => { if (autosaveTimer.current) window.clearTimeout(autosaveTimer.current); };
-  }, [loaded, title, content, excerpt, coverImage, tagsInput, imageUploading, persistDraft]);
+  }, [loaded, title, content, excerpt, coverImage, tagsInput, imageUploading, coverDirty, persistDraft]);
   const handlePublish = async () => {
-    if(imageUploading)return;
+    if(imageUploading||busy||explicitSave.current)return;
+    explicitSave.current=true;setCoverUploading(true);clearTimeout(autosaveTimer.current);
     setSaveError('');
     let savedDraftId = id || null;
     try {
       const saved = await save();
       savedDraftId = savedDraftId || saved?._id || null;
       if (!savedDraftId) throw new Error('The draft could not be saved. Please try again.');
-      lastSaved.current = JSON.stringify(payload());
+      lastSaved.current = JSON.stringify({...payload(),coverImage:saved?.coverImage||''});
       const result = await publishDraft.mutateAsync(savedDraftId);
       const post = result.data;
       navigate('/posts/' + (post?.slug || post?._id || ''));
@@ -179,7 +188,7 @@ const DraftEditor = () => {
       if (!isEditing && savedDraftId) {
         navigate('/drafts/' + savedDraftId + '/edit', { replace: true });
       }
-    }
+    } finally {explicitSave.current=false;setCoverUploading(false);}
   };
 
   if (isEditing && isLoading) return <main className="container-narrow" style={{ paddingTop: '4rem' }}><div className="skeleton" style={{ height: '18rem' }} /></main>;
@@ -203,7 +212,7 @@ const DraftEditor = () => {
           <label className="form-label" htmlFor="draft-excerpt">Excerpt (optional)</label>
           <textarea id="draft-excerpt" className="form-input" rows={2} maxLength={300} value={excerpt} onChange={(event) => { setExcerpt(event.target.value); setSaveError(''); }} placeholder="A short introduction for readers" />
         </div>
-        <ArticleCoverField value={coverImage} onChange={value=>{setCoverImage(value);setSaveError('');}} onBusyChange={setCoverUploading} disabled={publishDraft.isPending}/>
+        <ArticleCoverField value={coverImage} onChange={value=>{setCoverImage(value);setCoverDirty(true);setAutosaveStatus('Cover changes pending — use Save draft');setSaveError('');}} file={coverFile} onFileChange={file=>{setCoverFile(file);setCoverDirty(true);setSaveError('');}} busy={coverUploading} disabled={busy}/>
         <div className="form-group">
           <label className="form-label" htmlFor="draft-tags">Tags (comma separated)</label>
           <input id="draft-tags" className="form-input" value={tagsInput} onChange={(event) => { setTagsInput(event.target.value); setSaveError(''); }} placeholder="react, engineering, tutorials" />

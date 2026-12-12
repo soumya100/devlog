@@ -1,5 +1,5 @@
 import ArticleImage from '../components/ArticleImage';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -9,14 +9,14 @@ import { usePost, useCreatePost, useUpdatePost } from '../hooks/useBlogApi';
 import MarkdownEditor from '../components/MarkdownEditor';
 import AIWritingAssistant from '../components/AIWritingAssistant';
 import MarkdownContent from '../components/MarkdownContent';
-import { uploadImage } from '../services/imageUpload';
+import { uploadImage, prepareImageData } from '../services/imageUpload';
 import ArticleCoverField from '../components/ArticleCoverField';
 
 const postSchema = z.object({
   title: z.string().min(3, 'Title must be at least 3 characters').max(200, 'Title cannot exceed 200 characters'),
   content: z.string().min(10, 'Article content must be at least 10 characters'),
   excerpt: z.string().max(300, 'Excerpt cannot exceed 300 characters').optional(),
-  coverImage: z.string().max(500).url('Enter a valid image URL').or(z.literal('')).optional(),
+  coverImage: z.string().max(500).url('Enter a valid image URL').or(z.literal('')).or(z.string().refine(value=>!import.meta.env.PROD && /^\/uploads\/[a-f0-9]{36}\.(?:jpg|png|webp|gif)$/.test(value),'Enter a valid image URL')).optional(),
   seoTitle: z.string().max(70, 'SEO title cannot exceed 70 characters').optional(),
   seoDescription: z.string().max(160, 'SEO description cannot exceed 160 characters').optional(),
   canonicalUrl: z.string().url('Enter a valid canonical URL').or(z.literal('')).optional(),
@@ -32,11 +32,14 @@ const CreateEditPost = () => {
   const { data: existingPost, isLoading: postLoading } = usePost(isEditing ? id : null);
   const createPostMutation = useCreatePost();
   const updatePostMutation = useUpdatePost();
-  const isSaving = createPostMutation.isPending || updatePostMutation.isPending;
+  const [coverFile,setCoverFile]=useState(null);
+  const [coverError,setCoverError]=useState('');
+  const submitLock=useRef(false);
+  const [isUploadingImage,setIsUploadingImage]=useState(false);
+  const isSaving = isUploadingImage || createPostMutation.isPending || updatePostMutation.isPending;
   const [content, setContent] = useState('');
   const [showPreview, setShowPreview] = useState(false);
   const [draftMessage, setDraftMessage] = useState('');
-  const [isUploadingImage,setIsUploadingImage]=useState(false);
   const [inlineUploading,setInlineUploading]=useState(false);
 
   const {
@@ -121,7 +124,9 @@ const CreateEditPost = () => {
 
 
   const onSubmit = async (values) => {
-    if(isUploadingImage||inlineUploading)return;
+    if(submitLock.current||inlineUploading)return;
+    submitLock.current=true;setIsUploadingImage(true);setCoverError('');
+    try {
     const tags = (values.tagsInput || '').split(',').map((tag) => tag.trim()).filter(Boolean);
     const payload = {
       title: values.title.trim(),
@@ -136,6 +141,7 @@ const CreateEditPost = () => {
       tags,
     };
 
+    if(coverFile) payload.coverDataUrl=await prepareImageData(coverFile);
     if (isEditing) {
       const res = await updatePostMutation.mutateAsync({ id, ...payload });
       window.localStorage.removeItem(`blog-editor-draft:${id}`);
@@ -145,6 +151,8 @@ const CreateEditPost = () => {
       window.localStorage.removeItem('blog-editor-draft:new');
       navigate(`/posts/${res.data?.slug || res.data?._id}`);
     }
+    } catch(error) {setCoverError(error.message||'Unable to save article. Please retry.');}
+    finally {submitLock.current=false;setIsUploadingImage(false);}
   };
 
   const previewSlug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)+/g, '');
@@ -184,7 +192,7 @@ const CreateEditPost = () => {
             <span className="field-hint">{(watch('excerpt') || '').length}/300 characters</span>
           </div>
 
-          <ArticleCoverField value={coverImage} onChange={value=>setValue('coverImage',value,{shouldDirty:true,shouldValidate:true})} onBusyChange={setIsUploadingImage} disabled={isSaving} error={errors.coverImage?.message}/>
+          <ArticleCoverField value={coverImage} onChange={value=>{setValue('coverImage',value,{shouldDirty:true,shouldValidate:true});setCoverError('');}} file={coverFile} onFileChange={file=>{setCoverFile(file);setCoverError('');}} submitError={coverError} busy={isSaving} disabled={isSaving} error={errors.coverImage?.message}/>
 
           <div className="form-group">
             <label className="form-label" htmlFor="article-tags">Topics / tags</label>
@@ -225,7 +233,7 @@ const CreateEditPost = () => {
 
           {showPreview && <div id="article-full-preview" className="article-live-preview">
             <span className="preview-eyebrow">ARTICLE PREVIEW</span>
-            {coverImage && <ArticleImage className="article-cover" src={coverImage} alt="Article cover preview" loading="eager" />}
+            {!coverFile && coverImage && <ArticleImage className="article-cover" src={coverImage} alt="Article cover preview" loading="eager" />}
             <h1>{title || 'Your article title'}</h1>
             {watch('excerpt') && <p className="preview-excerpt">{watch('excerpt')}</p>}
             <MarkdownContent content={content} />

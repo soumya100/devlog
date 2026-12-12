@@ -3,7 +3,7 @@ import {render,screen,fireEvent,act} from '@testing-library/react';
 import ArticleCoverField from '../components/ArticleCoverField';
 import MarkdownEditor from '../components/MarkdownEditor';
 import ProfileCover from '../components/ProfileCover';
-import {uploadImage,validateImageFile,resolveUploadedImage} from '../services/imageUpload';
+import {uploadImage,validateImageFile,resolveUploadedImage,prepareImageData} from '../services/imageUpload';
 import apiClient from '../api/client';
 
 vi.mock('../api/client',()=>({default:{post:vi.fn()},API_BASE_URL:'/api/v1'}));
@@ -19,8 +19,10 @@ describe('Article and profile image uploads',()=>{
   });
   test('optional image optimization failure falls back to the original file',async()=>{
     vi.stubGlobal('createImageBitmap',vi.fn(async()=>{throw new Error('Browser decoder failed');}));
-    expect(await uploadImage(file())).toBe(hosted);
-    expect(apiClient.post).toHaveBeenCalledWith('/uploads/image',{dataUrl:expect.stringMatching(/^data:image\/png;base64,/)});
+    const original=new File(['fixture'],'image.jpg',{type:'image/jpeg'});
+    expect(await uploadImage(original)).toBe(hosted);
+    expect(createImageBitmap).toHaveBeenCalledOnce();
+    expect(apiClient.post).toHaveBeenCalledWith('/uploads/image',{dataUrl:expect.stringMatching(/^data:image\/jpeg;base64,/)});
   });
   test('only accepts trusted storage responses',()=>{
     expect(resolveUploadedImage('/uploads/test.png',{relative:true})).toBe('/uploads/test.png');
@@ -31,55 +33,111 @@ describe('Article and profile image uploads',()=>{
     expect(()=>resolveUploadedImage(hosted+'?__cld_token__=temporary')).toThrow();
     expect(()=>resolveUploadedImage('https://res.cloudinary.com/example/image/upload/s--sig--/diagram.png')).toThrow();
   });
-  test('production cover upload rejects temporary storage and preserves the previous cover',async()=>{
-    vi.stubEnv('PROD',true);
-    apiClient.post.mockResolvedValueOnce({data:{url:'/uploads/temporary.png'}});
-    const change=vi.fn();
-    render(<ArticleCoverField value={hosted} onChange={change}/>);
-    fireEvent.change(screen.getByLabelText('Choose article cover file'),{target:{files:[file()]}});
-    expect(await screen.findByRole('alert')).toHaveTextContent('temporary upload URL');
-    expect(change).not.toHaveBeenCalled();
+  function CoverHarness({initial=''}) {
+    const [value,setValue]=useState(initial);
+    const [selected,setSelected]=useState(null);
+    return <ArticleCoverField value={value} onChange={setValue} file={selected} onFileChange={setSelected}/>;
+  }
+  test('cover selection and removal never call the upload endpoint',async()=>{
+    const close=vi.fn(),drawImage=vi.fn();
+    vi.stubGlobal('createImageBitmap',vi.fn(async()=>({width:1200,height:600,close})));
+    const context=vi.spyOn(HTMLCanvasElement.prototype,'getContext').mockReturnValue({drawImage});
+    const originalCreate=URL.createObjectURL;
+    const objectUrl=vi.fn(()=>{throw new Error('Preview must not construct a URL');});
+    URL.createObjectURL=objectUrl;
+    try {
+      render(<CoverHarness initial={hosted}/>);
+      fireEvent.change(screen.getByLabelText('Choose article cover file'),{target:{files:[file()]}});
+      const preview=await screen.findByRole('img',{name:'Article cover preview'});
+      await vi.waitFor(()=>expect(preview).toHaveAttribute('data-preview-ready','true'));
+      expect(preview.tagName).toBe('CANVAS');
+      expect(preview).not.toHaveAttribute('src');
+      expect(drawImage).toHaveBeenCalledWith(expect.anything(),0,0,960,480);
+      expect(close).toHaveBeenCalledOnce();
+      expect(objectUrl).not.toHaveBeenCalled();
+      expect(screen.getByRole('status')).toHaveTextContent('only when you save or publish');
+      expect(apiClient.post).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button',{name:'Remove'}));
+      expect(screen.getByLabelText('Cover image (optional)')).toHaveValue('');
+      expect(screen.queryByRole('img',{name:'Article cover preview'})).not.toBeInTheDocument();
+      expect(apiClient.post).not.toHaveBeenCalled();
+    } finally {context.mockRestore();URL.createObjectURL=originalCreate;}
+  });
+  test('invalid selection preserves the previous cover and displays an error',async()=>{
+    render(<CoverHarness initial={hosted}/>);
+    fireEvent.change(screen.getByLabelText('Choose article cover file'),{target:{files:[new File(['bad'],'bad.svg',{type:'image/svg+xml'})]}});
+    expect(await screen.findByRole('alert')).toHaveClass('cover-upload-feedback--error');
     expect(screen.getByRole('img',{name:'Article cover preview'})).toHaveAttribute('src',hosted);
-    expect(screen.queryByText('Cover uploaded. Save your article to keep it.')).not.toBeInTheDocument();
+    expect(apiClient.post).not.toHaveBeenCalled();
   });
-  test('article cover previews a selected file while storage is pending',async()=>{
-    let finish;
-    apiClient.post.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
-    const change=vi.fn();
-    render(<ArticleCoverField onChange={change}/>);
-    fireEvent.change(screen.getByLabelText('Choose article cover file'),{target:{files:[file()]}});
-    const image=await screen.findByRole('img',{name:'Article cover preview'});
-    expect(image.getAttribute('src')).toMatch(/^(blob:|data:image\/png)/);
-    expect(change).not.toHaveBeenCalled();
-    await screen.findByRole('button',{name:'Uploading…'});
-    // The file reader and API upload run independently from the local preview.
-    await vi.waitFor(()=>expect(finish).toBeTypeOf('function'));
-    await act(async()=>finish({data:{url:hosted}}));
-    expect(change).toHaveBeenCalledWith(hosted);
+  test('preparation compresses large static images without making a network request',async()=>{
+    const close=vi.fn();
+    vi.stubGlobal('createImageBitmap',vi.fn(async()=>({width:4000,height:2000,close})));
+    const drawImage=vi.fn();
+    const context=vi.spyOn(HTMLCanvasElement.prototype,'getContext').mockReturnValue({drawImage});
+    const encode=vi.spyOn(HTMLCanvasElement.prototype,'toDataURL').mockImplementation(type=>type==='image/webp'?'data:image/webp;base64,AAAA':'data:image/png;base64,'+'A'.repeat(500));
+    try {
+      const data=await prepareImageData(new File(['a'.repeat(200)],'large.jpg',{type:'image/jpeg'}));
+      expect(data).toBe('data:image/webp;base64,AAAA');
+      expect(drawImage).toHaveBeenCalledWith(expect.anything(),0,0,1920,960);
+      expect(close).toHaveBeenCalledOnce();
+      expect(apiClient.post).not.toHaveBeenCalled();
+    } finally {context.mockRestore();encode.mockRestore();}
   });
-  test('cover field preserves URL entry, uploads, previews and removes a cover',async()=>{
-    function Harness(){const [value,setValue]=useState('');return <ArticleCoverField value={value} onChange={setValue}/>;}
-    render(<Harness/>);
-    fireEvent.change(screen.getByLabelText('Cover image (optional)'),{target:{value:'https://example.test/old.png'}});
-    expect(screen.getByRole('img',{name:'Article cover preview'})).toHaveAttribute('src','https://example.test/old.png');
-    fireEvent.change(screen.getByLabelText('Choose article cover file'),{target:{files:[file()]}});
-    await screen.findByText('Cover uploaded. Save your article to keep it.');
-    expect(screen.getByRole('status')).toHaveClass('cover-upload-feedback--success');
-    expect(screen.getByRole('img',{name:'Article cover preview'})).toHaveAttribute('src',hosted);
-    fireEvent.click(screen.getByRole('button',{name:'Remove'}));
-    expect(screen.getByLabelText('Cover image (optional)')).toHaveValue('');
+  test('shared avatar optimization crops without upscaling and submits the smaller payload',async()=>{
+    const close=vi.fn();
+    vi.stubGlobal('createImageBitmap',vi.fn(async()=>({width:1200,height:800,close})));
+    const drawImage=vi.fn();
+    const context=vi.spyOn(HTMLCanvasElement.prototype,'getContext').mockReturnValue({drawImage});
+    const encode=vi.spyOn(HTMLCanvasElement.prototype,'toDataURL').mockReturnValue('data:image/webp;base64,AAAA');
+    try {
+      await uploadImage(new File(['a'.repeat(200)],'avatar.jpg',{type:'image/jpeg'}),{maxDimension:512,quality:0.82,cropSquare:true});
+      expect(drawImage).toHaveBeenCalledWith(expect.anything(),200,0,800,800,0,0,512,512);
+      expect(encode).toHaveBeenCalledWith('image/webp',0.82);
+      expect(apiClient.post).toHaveBeenCalledWith('/uploads/image',{dataUrl:'data:image/webp;base64,AAAA'});
+    } finally {context.mockRestore();encode.mockRestore();}
   });
-  test('failed cover upload leaves previous image unchanged',async()=>{
-    apiClient.post.mockRejectedValueOnce(new Error('Storage unavailable'));
-    render(<ArticleCoverField value="https://example.test/old.png" onChange={vi.fn()}/>);
-    fireEvent.change(screen.getByLabelText('Choose article cover file'),{target:{files:[file()]}});
-    const alert=await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('Upload failed');
-    expect(alert).toHaveTextContent('Storage unavailable');
-    expect(alert).toHaveClass('cover-upload-feedback--error');
-    expect(alert.querySelector('svg')).toBeInTheDocument();
-    expect(screen.getByLabelText('Choose article cover file')).toHaveAttribute('aria-describedby',alert.id);
-    expect(screen.getByRole('img',{name:'Article cover preview'})).toHaveAttribute('src','https://example.test/old.png');
+  // Minimal container fixtures; the decoder itself is mocked in these tests.
+  const pngContainer=animated=>new Uint8Array([
+    137,80,78,71,13,10,26,10,
+    ...(animated?[0,0,0,8,97,99,84,76,0,0,0,1,0,0,0,0,0,0,0,0]:[]),
+    0,0,0,0,73,69,78,68,0,0,0,0,
+  ]);
+  const webpContainer=animated=>new Uint8Array([
+    82,73,70,70,22,0,0,0,87,69,66,80,
+    86,80,56,88,10,0,0,0,animated?2:0,0,0,0,0,0,0,0,0,0,
+  ]);
+  test.each([
+    ['image/gif',new Uint8Array([71,73,70,56,57,97])],
+    ['image/webp',webpContainer(true)],
+    ['image/png',pngContainer(true)],
+  ])('preserves animated %s',async(type,bytes)=>{
+    const decode=vi.fn();
+    vi.stubGlobal('createImageBitmap',decode);
+    const data=await prepareImageData(new File([bytes],'animation',{type}));
+    expect(data).toBe('data:'+type+';base64,'+btoa(String.fromCharCode(...bytes)));
+    expect(decode).not.toHaveBeenCalled();
+    expect(apiClient.post).not.toHaveBeenCalled();
+  });
+  test.each([['image/png',pngContainer(false)],['image/webp',webpContainer(false)]])('optimizes static %s when the result is smaller',async(type,bytes)=>{
+    const close=vi.fn();
+    vi.stubGlobal('createImageBitmap',vi.fn(async()=>({width:100,height:50,close})));
+    const drawImage=vi.fn();
+    const context=vi.spyOn(HTMLCanvasElement.prototype,'getContext').mockReturnValue({drawImage});
+    const encode=vi.spyOn(HTMLCanvasElement.prototype,'toDataURL').mockReturnValue('data:image/webp;base64,AAAA');
+    try {
+      expect(await prepareImageData(new File([bytes],'static',{type}))).toBe('data:image/webp;base64,AAAA');
+      expect(drawImage).toHaveBeenCalledWith(expect.anything(),0,0,100,50);
+      expect(close).toHaveBeenCalledOnce();
+    } finally {context.mockRestore();encode.mockRestore();}
+  });
+  test('retains a smaller original rather than sending a larger encoding',async()=>{
+    vi.stubGlobal('createImageBitmap',vi.fn(async()=>({width:50,height:50,close:vi.fn()})));
+    const context=vi.spyOn(HTMLCanvasElement.prototype,'getContext').mockReturnValue({drawImage:vi.fn()});
+    const encode=vi.spyOn(HTMLCanvasElement.prototype,'toDataURL').mockReturnValue('data:image/webp;base64,'+'A'.repeat(500));
+    try {
+      expect(await prepareImageData(new File(['tiny'],'tiny.jpg',{type:'image/jpeg'}))).toBe('data:image/jpeg;base64,'+btoa('tiny'));
+    } finally {context.mockRestore();encode.mockRestore();}
   });
   test('write mode renders all stored Markdown images, including after draft remount',()=>{
     const content='![First]('+hosted+')\n\n![Second]('+hosted+'?v=2)';

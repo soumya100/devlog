@@ -54,6 +54,22 @@ describe('Public profiles and mention suggestions',()=>{
     expect((await request(app).patch('/api/v1/auth/profile').set('Authorization','Bearer '+token).send({website:'javascript:alert(1)'})).status).toBe(400);
     expect((await request(app).patch('/api/v1/auth/profile').set('Authorization','Bearer '+token).send({displayName:'x'.repeat(81)})).status).toBe(400);
   });
+  test('profile media is authenticated, validated and persisted together',async()=>{
+    const path='/api/v1/auth/profile';
+    const data='data:image/png;base64,'+Buffer.from([137,80,78,71,13,10,26,10]).toString('base64');
+    expect((await request(app).patch(path).send({avatarDataUrl:data})).status).toBe(401);
+    const patch={avatarDataUrl:data,coverPhotoDataUrl:data,bio:'Both saved'};
+    const saved=await request(app).patch(path).set('Authorization','Bearer '+token).send(patch);
+    expect(saved.status).toBe(200);
+    const {avatar,coverPhoto,bio}=saved.body.data.user;
+    expect(avatar).toMatch(/^\/uploads\/[a-f0-9]{36}\.png$/);
+    expect(coverPhoto).toMatch(/^\/uploads\/[a-f0-9]{36}\.png$/);
+    expect(bio).toBe('Both saved');
+    const invalid=await request(app).patch(path).set('Authorization','Bearer '+token).send({avatarDataUrl:data,coverPhotoDataUrl:'invalid'});
+    expect(invalid.status).toBe(415);
+    const persisted=await request(app).get('/api/v1/users/profile/reader_dev');
+    expect(persisted.body.data.user).toMatchObject({avatar,coverPhoto,bio});
+  });
   test('owners can set and remove a stored profile banner, but cannot use arbitrary remote URLs',async()=>{
     const path='/api/v1/auth/profile';
     const coverPhoto='/uploads/profile-banner.png';
