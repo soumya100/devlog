@@ -175,7 +175,7 @@ const DraftEditor = () => {
       const saved = await save();
       savedDraftId = savedDraftId || saved?._id || null;
       if (!savedDraftId) throw new Error('The draft could not be saved. Please try again.');
-      lastSaved.current = JSON.stringify(payload());
+      lastSaved.current = JSON.stringify({...payload(),coverImage:saved?.coverImage||''});
       const result = await publishDraft.mutateAsync(savedDraftId);
       const post = result.data;
       navigate('/posts/' + (post?.slug || post?._id || ''));
@@ -212,7 +212,7 @@ const DraftEditor = () => {
           <label className="form-label" htmlFor="draft-excerpt">Excerpt (optional)</label>
           <textarea id="draft-excerpt" className="form-input" rows={2} maxLength={300} value={excerpt} onChange={(event) => { setExcerpt(event.target.value); setSaveError(''); }} placeholder="A short introduction for readers" />
         </div>
-        <ArticleCoverField value={coverImage} onChange={value=>{setCoverImage(value);setCoverDirty(true);setSaveError('');}} file={coverFile} onFileChange={file=>{setCoverFile(file);setCoverDirty(true);setSaveError('');}} busy={coverUploading} disabled={busy}/>
+        <ArticleCoverField value={coverImage} onChange={value=>{setCoverImage(value);setCoverDirty(true);setAutosaveStatus('Cover changes pending — use Save draft');setSaveError('');}} file={coverFile} onFileChange={file=>{setCoverFile(file);setCoverDirty(true);setSaveError('');}} busy={coverUploading} disabled={busy}/>
         <div className="form-group">
           <label className="form-label" htmlFor="draft-tags">Tags (comma separated)</label>
           <input id="draft-tags" className="form-input" value={tagsInput} onChange={(event) => { setTagsInput(event.target.value); setSaveError(''); }} placeholder="react, engineering, tutorials" />
