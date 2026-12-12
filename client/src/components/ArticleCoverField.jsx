@@ -6,18 +6,36 @@ import {validateImageFile,IMAGE_ACCEPT} from '../services/imageUpload';
 export default function ArticleCoverField({value='',onChange,file=null,onFileChange,disabled=false,busy=false,error,submitError}){
   const id=useId(),input=useRef(null);
   const feedbackId=`${id}-upload-feedback`;
-  const [preview,setPreview]=useState(null);
+  const canvasRef=useRef(null);
+  const [previewError,setPreviewError]=useState('');
   const [selectionError,setSelectionError]=useState('');
   useEffect(()=>{
-    if(!file){setPreview(null);return;}
-    if(typeof URL.createObjectURL!=='function')return;
-    // A browser-created object URL, never a user-supplied URL or raw reader result.
-    const url=URL.createObjectURL(file);
-    // Never retain a complete URL as preview state. The rendered scheme is
-    // constant, so even an unexpected input cannot become a javascript: URL.
-    if(!url.startsWith('blob:')){URL.revokeObjectURL(url);return;}
-    setPreview({file,objectKey:url.slice(5)});
-    return ()=>URL.revokeObjectURL(url);
+    setPreviewError('');
+    if(!file)return;
+    const canvas=canvasRef.current;
+    if(!canvas)return;
+    let active=true;
+    // Decode binary image bytes directly and paint pixels; no dynamic HTML
+    // or image URL is constructed from the selected file or DOM text.
+    const draw=async()=>{
+      let bitmap;
+      try{
+        bitmap=await createImageBitmap(file);
+        if(!active)return;
+        const scale=Math.min(1,960/Math.max(bitmap.width,bitmap.height));
+        canvas.width=Math.max(1,Math.round(bitmap.width*scale));
+        canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+        const context=canvas.getContext('2d');
+        if(!context)throw new Error('Preview unavailable');
+        context.drawImage(bitmap,0,0,canvas.width,canvas.height);
+        canvas.dataset.previewReady='true';
+      }catch{
+        if(active)setPreviewError('Local preview unavailable. Your selected image is still ready to upload.');
+      }finally{bitmap?.close();}
+    };
+    canvas.removeAttribute('data-preview-ready');
+    draw();
+    return ()=>{active=false;};
   },[file]);
   const choose=event=>{
     const selected=event.target.files?.[0];
@@ -54,6 +72,6 @@ export default function ArticleCoverField({value='',onChange,file=null,onFileCha
       <span className="cover-upload-feedback-icon" aria-hidden="true">{failure?<AlertCircle size={18}/>:<Info size={18}/>}</span>
       <div className="cover-upload-feedback-content"><strong>{failure?'Cover image error':'Ready to upload'}</strong><p>{message}</p></div>
     </div>}
-    {file&&preview?.file===file?<span className="article-image-frame"><img className="cover-image-preview" src={'blob:'+preview.objectKey} alt="Article cover preview"/></span>:!file&&value&&!error&&<ArticleImage className="cover-image-preview" src={value} alt="Article cover preview" loading="eager"/>}
+    {file?<span className="article-image-frame"><canvas ref={canvasRef} className="cover-image-preview" role="img" aria-label="Article cover preview" hidden={Boolean(previewError)}/>{previewError&&<small role="status">{previewError}</small>}</span>:value&&!error&&<ArticleImage className="cover-image-preview" src={value} alt="Article cover preview" loading="eager"/>}
   </div>;
 }
