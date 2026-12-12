@@ -48,7 +48,7 @@ async function destroyCloudinaryImage(cloud, publicId) {
   } catch { return false; }
 }
 
-const storeImage = async (dataUrl, { managedCover = false, purpose = 'article' } = {}) => {
+const storeImage = async (dataUrl, { purpose = 'article' } = {}) => {
   try {
     const { buffer, mimeType } = parseImageData(dataUrl);
     // Generate the storage filename only from random bytes and literal suffixes.

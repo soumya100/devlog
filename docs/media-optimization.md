@@ -18,7 +18,7 @@ This requires NODE_ENV=production. It creates a random disposable image, verifie
 npm run media:migrate -- --limit=20
 ```
 
-Default mode is read-only inventory. Scope is canonical public image assets with the DevLog blog-platform/ + 36-hex ID, maximum 5 MB. No unrelated asset or unverified legacy ID is overwritten. Already tagged assets are skipped.
+Default mode is read-only inventory. Pass the returned nextCursor with --cursor=<value> to resume the next batch. Scope is canonical public image assets with the DevLog blog-platform/ + 36-hex ID, maximum 5 MB. No unrelated asset or unverified legacy ID is overwritten. Already tagged assets are skipped.
 
 Before applying: export and verify independent backups of original bytes and metadata (including tags, context, versions and references); confirm no other application uses these assets; pause media writes; verify remaining transformation quota. Start with a small batch. The operator must explicitly acknowledge backups:
 
@@ -26,6 +26,6 @@ Before applying: export and verify independent backups of original bytes and met
 npm run media:migrate -- --apply --confirm-backup --limit=1
 ```
 
-Apply measures the transformed candidate, checks original format, frame count and size improvement, rechecks the asset version, then overwrites the same public ID with the same format and requests cache invalidation. It verifies old and new delivery URLs. Existing cached data can take time to invalidate. If verification fails, the command stops; restore from backup and investigate before continuing. This is irreversible without a backup. Existing custom metadata, moderation/access settings, or nonstandard tags require manual review; don't run this against shared or unrelated assets.
+Apply measures the transformed candidate, checks original format, frame count and size improvement, rechecks the asset version, then overwrites the same public ID with the same format and requests cache invalidation. It verifies old and new delivery URLs. Existing cached data can take time to invalidate. If verification fails, the command stops; restore from backup and investigate before continuing. This is irreversible without a backup. Existing custom metadata, moderation/access settings, or nonstandard tags are skipped or cause the command to stop for manual review; don't run this against shared or unrelated assets.
 
 The migration is deliberately not part of CI, startup, or the normal scheduler. A production run is not equivalent to passing mocked CI. The existing service's logs and authenticated provider access must be checked after deployment.

@@ -8,7 +8,7 @@ function assertConfig(){
  if(env.NODE_ENV!=='production'||!/^[A-Za-z0-9_-]{1,128}$/.test(env.CLOUDINARY_CLOUD_NAME)||!env.CLOUDINARY_API_KEY||!env.CLOUDINARY_API_SECRET)throw new Error('Use production mode and configured Cloudinary credentials');
 }
 function assetPath(asset,cloud){
- if(!asset||asset.resource_type!=='image'||asset.type!=='upload'||!/^blog-platform\/[a-f0-9]{36}$/.test(asset.public_id)||!Object.hasOwn(FORMATS,asset.format)||!Number.isSafeInteger(asset.version)||asset.version<1)return null;
+ if(!/^[A-Za-z0-9_-]{1,128}$/.test(cloud)||!asset||asset.resource_type!=='image'||asset.type!=='upload'||!/^blog-platform\/[a-f0-9]{36}$/.test(asset.public_id)||!Object.hasOwn(FORMATS,asset.format)||!Number.isSafeInteger(asset.version)||asset.version<1)return null;
  const path='/'+cloud+'/image/upload/v'+asset.version+'/'+asset.public_id+'.'+asset.format;
  return asset.secure_url==='https://res.cloudinary.com'+path?path:null;
 }
@@ -43,8 +43,9 @@ async function migrateAsset(asset,apply){
  if(candidate.length>=original.length)return {status:'skipped',reason:'original is smaller'};
  // Recheck version immediately before mutation. Run only with writes paused,
  // and with a separately verified original backup (see runbook).
- const fresh=await api('/resources/image/upload/'+asset.public_id+'?tags=true');
+ const fresh=await api('/resources/image/upload/'+encodeURIComponent(asset.public_id)+'?tags=true&context=true&metadata=true');
  if(fresh.version!==asset.version||fresh.asset_id!==asset.asset_id)return {status:'skipped',reason:'asset changed'};
+ if(Object.keys(fresh.context||{}).length||Object.keys(fresh.metadata||{}).length||fresh.access_control?.length||fresh.moderation?.length||fresh.access_mode==='authenticated')return {status:'skipped',reason:'custom metadata or access policy requires manual review'};
  const form=new FormData();
  form.append('file',new Blob([candidate],{type:mime}),'optimized.'+asset.format);
  form.append('public_id',asset.public_id);
@@ -69,7 +70,7 @@ async function main(){
  const raw=args.find(x=>x.startsWith('--limit='))?.slice(8)||'20';
  const limit=Number(raw);
  if(!Number.isSafeInteger(limit)||limit<1||limit>100)throw new Error('Limit must be 1–100');
- let cursor,seen=0;
+ let cursor=args.find(x=>x.startsWith('--cursor='))?.slice(9),seen=0;
  do{
   const query=new URLSearchParams({prefix:'blog-platform/',max_results:String(Math.min(100,limit-seen)),tags:'true'});
   if(cursor)query.set('next_cursor',cursor);
@@ -81,7 +82,7 @@ async function main(){
   }
   cursor=page.next_cursor;
  }while(cursor&&seen<limit);
- console.log(JSON.stringify({mode:apply?'apply':'inventory',examined:seen,hasMore:Boolean(cursor)}));
+ console.log(JSON.stringify({mode:apply?'apply':'inventory',examined:seen,hasMore:Boolean(cursor),nextCursor:cursor||null}));
 }
 if(require.main===module)main().catch(error=>{console.error(error.message);process.exitCode=1;});
 module.exports={assetPath};
