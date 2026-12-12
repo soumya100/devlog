@@ -537,17 +537,21 @@ a:hover {
 }
 
 .toast {
+  --toast-accent: var(--accent-primary);
+  --toast-tint: var(--accent-glow);
+  position: relative;
   display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.875rem 1.25rem;
-  border-radius: var(--radius-sm);
+  align-items: flex-start;
+  gap: 12px;
+  padding: 13px 44px 15px 14px;
+  border-radius: var(--radius-md);
   background: var(--bg-surface);
   border: 1px solid var(--border-strong);
   box-shadow: var(--shadow-lg);
   min-width: 280px;
   max-width: 420px;
   animation: slide-in 0.2s ease;
+  overflow-wrap: anywhere;
 }
 
 @keyframes slide-in {
@@ -647,6 +651,7 @@ a:hover {
   gap: 12px;
 }
 .devlog-toast-container .Toastify__toast-body > div:last-child { min-width: 0; }
+.devlog-toast-content { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .devlog-toast-title { font-weight: 650; color: var(--text-primary); line-height: 1.4; }
 .devlog-toast-description { margin-top: 3px; color: var(--text-secondary); font-size: 0.8125rem; }
 .devlog-toast-link {
@@ -707,6 +712,7 @@ a:hover {
   .devlog-toast-close { width: 34px; height: 34px; }
 }
 @media (prefers-reduced-motion: reduce) {
+  .toast,
   .devlog-toast-container .devlog-toast,
   .devlog-toast-container .Toastify__toast-icon {
     animation-duration: 1ms !important;
