@@ -56,7 +56,9 @@ test('cover selection stays local until explicit draft save, then sends compress
   await expect(page.getByRole('heading',{name:'Start a draft'})).toBeVisible();
   const input=page.getByLabel('Choose article cover file');
   await input.setInputFiles({name:'diagram.png',mimeType:'image/png',buffer:png});
-  await expect(page.getByRole('img',{name:'Article cover preview'})).toBeVisible();
+  const preview=page.getByRole('img',{name:'Article cover preview'});
+  await expect(preview).toBeVisible();
+  await expect(preview).toHaveAttribute('data-preview-ready','true');
   await page.getByRole('button',{name:'Remove',exact:true}).click();
   expect(standaloneUploads).toBe(0);
   expect(writes).toBe(0);
