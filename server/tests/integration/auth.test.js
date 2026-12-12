@@ -182,10 +182,9 @@ describe('Authentication Integration Tests', () => {
 
     // Obtain the session-bound CSRF token before a cookie-authenticated mutation.
     const csrf = await request(app).get('/api/v1/auth/csrf').set('Cookie', refreshCookie.split(';')[0]);
-    const nonceCookie = csrf.headers['set-cookie'][0].split(';')[0];
     const logoutRes = await request(app)
       .post('/api/v1/auth/logout')
-      .set('Cookie', [refreshCookie.split(';')[0], nonceCookie])
+      .set('Cookie', refreshCookie.split(';')[0])
       .set('X-CSRF-Token', csrf.body.data.csrfToken);
 
     expect(logoutRes.statusCode).toBe(200);
