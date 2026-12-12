@@ -33,3 +33,40 @@ test('new article route renders a real selected image and then its hosted image 
   await page.getByRole('tab',{name:'Preview'}).click();
   await expect(page.getByRole('tabpanel',{name:'Article preview'}).getByRole('img',{name:'diagram'})).toBeVisible();
 });
+
+test('cover selection stays local until explicit draft save, then sends compressed-ready data with the draft',async({page})=>{
+  let writes=0, standaloneUploads=0;
+  let submitted;
+  await page.route('**/api/v1/**',async route=>{
+    const path=new URL(route.request().url()).pathname;
+    const method=route.request().method();
+    if(path.endsWith('/auth/csrf'))return route.fulfill({json:{success:true,data:{csrfToken:'a'.repeat(64)}}});
+    if(path.endsWith('/auth/me'))return route.fulfill({json:{success:true,data:{user:{_id:'fixture',username:'writer',role:'USER'}}}});
+    if(path.endsWith('/uploads/image')){standaloneUploads++;return route.fulfill({status:201,json:{success:true,data:{url:hosted}}});}
+    if(path.endsWith('/drafts')&&method==='POST'){
+      writes++;
+      submitted=route.request().postDataJSON();
+      return route.fulfill({status:201,json:{success:true,data:{...submitted,coverDataUrl:undefined,coverImage:hosted,_id:'fixture-draft',revision:0,author:{_id:'fixture'}}}});
+    }
+    if(path.endsWith('/drafts/fixture-draft'))return route.fulfill({json:{success:true,data:{...submitted,coverDataUrl:undefined,coverImage:hosted,_id:'fixture-draft',revision:0,author:{_id:'fixture'}}}});
+    return route.fulfill({json:{success:true,data:[]}});
+  });
+  await page.route(hosted,route=>route.fulfill({contentType:'image/png',body:png}));
+  await page.goto('/posts/new');
+  await expect(page.getByRole('heading',{name:'Start a draft'})).toBeVisible();
+  const input=page.getByLabel('Choose article cover file');
+  await input.setInputFiles({name:'diagram.png',mimeType:'image/png',buffer:png});
+  await expect(page.getByRole('img',{name:'Article cover preview'})).toBeVisible();
+  await page.getByRole('button',{name:'Remove',exact:true}).click();
+  expect(standaloneUploads).toBe(0);
+  expect(writes).toBe(0);
+  await input.setInputFiles({name:'diagram.png',mimeType:'image/png',buffer:png});
+  await page.getByRole('textbox',{name:'Article title'}).fill('Deferred cover');
+  await page.getByRole('textbox',{name:'Article content'}).fill('Article with a selected local image.');
+  await expect(page.getByText('Cover changes pending — use Save draft')).toBeVisible();
+  expect(writes).toBe(0);
+  await page.getByRole('button',{name:'Save draft',exact:true}).click();
+  await expect.poll(()=>writes).toBe(1);
+  expect(submitted.coverDataUrl).toMatch(/^data:image\/(png|webp);base64,/);
+  expect(standaloneUploads).toBe(0);
+});
