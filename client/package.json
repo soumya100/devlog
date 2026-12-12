@@ -10,7 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@hookform/resolvers": "^7.0.10",
+    "@hookform/resolvers": "^7.0.12",
     "@tanstack/react-query": "^5.108.7",
     "lucide-react": "^1.86.0",
     "react": "^19.3.1",
