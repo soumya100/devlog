@@ -8,6 +8,8 @@ export function validateImageFile(file){
 export function resolveUploadedImage(value,{relative=false}={}){
   if(typeof value!=='string'||!value||value.length>500)throw new Error('Invalid image URL returned by storage.');
   if(/^\/uploads\/[A-Za-z0-9_-]+\.(?:jpg|jpeg|png|webp|gif)$/i.test(value)){
+    // A production build must not publish URLs from ephemeral server storage.
+    if(import.meta.env.PROD)throw new Error('Image storage is misconfigured. The server returned a temporary upload URL. Please retry after persistent storage is restored.');
     if(relative)return value;
     const base=new URL(API_BASE_URL,window.location.origin);
     // Local Vite proxies /uploads; absolute API deployments use their own origin.
