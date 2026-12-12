@@ -20,7 +20,7 @@ export function resolveUploadedImage(value,{relative=false}={}){
   if(!/^\/[A-Za-z0-9_-]+\/image\/upload\//.test(url.pathname)||url.search||url.hash||/\/s--[^/]+--\//.test(url.pathname))throw new Error('Storage returned a restricted image URL. Please upload again.');
   return url.href;
 }
-export async function uploadImage(file,{relative=false,maxDimension=1920}={}){
+export async function prepareImageData(file,{maxDimension=1920}={}){
   validateImageFile(file);
   let dataUrl=await new Promise((resolve,reject)=>{
     const reader=new FileReader();
@@ -29,7 +29,8 @@ export async function uploadImage(file,{relative=false,maxDimension=1920}={}){
     reader.onabort=()=>reject(new Error('Image read cancelled.'));
     reader.readAsDataURL(file);
   });
-  if(file.type!=='image/gif'&&typeof createImageBitmap==='function'){
+  // Preserve animation in GIF and potentially animated WebP files.
+  if(['image/jpeg','image/png'].includes(file.type)&&typeof createImageBitmap==='function'){
     let bitmap;
     try{
       bitmap=await createImageBitmap(file);
@@ -40,14 +41,21 @@ export async function uploadImage(file,{relative=false,maxDimension=1920}={}){
       const ctx=canvas.getContext('2d');
       if(!ctx)throw new Error('Image processing unavailable.');
       ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
-      const optimized=canvas.toDataURL(file.type,0.88);
-      // Resizing must not increase the original transfer size.
-      if(optimized.startsWith('data:image/')&&optimized.length<dataUrl.length)dataUrl=optimized;
+      // WebP preserves transparency and is natively decoded by modern browsers.
+      // Keep the original if the encoder is unavailable or compression grows it.
+      const candidates=[canvas.toDataURL('image/webp',0.86),canvas.toDataURL(file.type,0.88)];
+      for(const optimized of candidates){
+        if(/^data:image\/(?:webp|jpeg|png);base64,/.test(optimized)&&optimized.length<dataUrl.length)dataUrl=optimized;
+      }
     }catch {
       // Optimization is optional: browsers may fail to decode or allocate a canvas.
       // The original bounded file still goes through server-side format validation.
     }finally{bitmap?.close?.();}
   }
+  return dataUrl;
+}
+export async function uploadImage(file,{relative=false,maxDimension=1920}={}){
+  const dataUrl=await prepareImageData(file,{maxDimension});
   const result=await apiClient.post('/uploads/image',{dataUrl});
   return resolveUploadedImage(result.data?.url,{relative});
 }
