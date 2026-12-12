@@ -43,10 +43,10 @@ app.use(
 
 // Serve user uploads with the same security headers as API responses.
 if (env.NODE_ENV !== 'production') {
-  app.use('/uploads', uploadReadLimiter);
+  const uploads = express.Router();
   // New development uploads live in MongoDB; existing disk assets remain read-only.
   const LocalImage = require('./models/LocalImage');
-  app.get('/uploads/:name', async (req, res, next) => {
+  uploads.get('/:name', uploadReadLimiter, async (req, res, next) => {
     try {
       const name = req.params.name;
       if (typeof name !== 'string' || !/^[a-f0-9]{36}\.(?:jpg|png|webp|gif)$/.test(name)) return res.sendStatus(404);
@@ -63,8 +63,10 @@ if (env.NODE_ENV !== 'production') {
       res.set('Cache-Control', 'public, max-age=604800, immutable');
       return res.send(Buffer.from(image.bytes));
     } catch (error) { return next(error); }
-  });
-  app.use('/uploads', express.static(env.UPLOAD_DIR, { fallthrough: false, index: false, maxAge: '7d', immutable: true }));
+  }, express.static(env.UPLOAD_DIR, { fallthrough: false, index: false, maxAge: '7d', immutable: true }));
+  // The same route limiter protects both database and legacy disk reads.
+  uploads.use((_req, res) => res.sendStatus(404));
+  app.use('/uploads', uploads);
 }
 
 // CORS setup

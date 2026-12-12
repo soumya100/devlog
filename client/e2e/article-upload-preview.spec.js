@@ -1,6 +1,8 @@
 import { test, expect } from '@playwright/test';
 
-const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j2ioAAAAASUVORK5CYII=','base64');
+// Valid 16x8 opaque blue PNG (all chunk CRCs checked). The previous fixture
+// had an invalid IDAT checksum and was rejected by createImageBitmap.
+const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAICAYAAADwdn+XAAAAGElEQVR4nGPUqDjxn4ECwESJ5lEDBosBAOxQAneCudvdAAAAAElFTkSuQmCC','base64');
 const hosted='https://res.cloudinary.com/fixture/image/upload/diagram.png';
 test('new article route renders a real selected image and then its hosted image without switching tabs',async({page})=>{
   // All requests are intercepted: never create a real account, upload or draft.
@@ -59,6 +61,7 @@ test('cover selection stays local until explicit draft save, then sends compress
   const preview=page.getByRole('img',{name:'Article cover preview'});
   await expect(preview).toBeVisible();
   await expect(preview).toHaveAttribute('data-preview-ready','true');
+  expect(await preview.evaluate(canvas=>({width:canvas.width,height:canvas.height,pixel:Array.from(canvas.getContext('2d').getImageData(0,0,1,1).data)}))).toEqual({width:16,height:8,pixel:[40,120,200,255]});
   await page.getByRole('button',{name:'Remove',exact:true}).click();
   expect(standaloneUploads).toBe(0);
   expect(writes).toBe(0);
