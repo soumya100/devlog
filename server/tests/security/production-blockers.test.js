@@ -199,7 +199,7 @@ describe('production image storage', () => {
     let delivered;
     const fetchMock = vi.fn()
       .mockImplementationOnce(async (_url, options) => {
-        const public_id = 'blog-platform/' + options.body.get('public_id');
+        const public_id = options.body.get('public_id');
         delivered = 'https://res.cloudinary.com/test-cloud/image/upload/v1/' + public_id + '.png';
         return { ok: true, json: async () => ({ secure_url: delivered, type:'upload', resource_type:'image', public_id, version:1, format:'png' }) };
       });
@@ -217,7 +217,9 @@ describe('production image storage', () => {
     expect(fetchMock.mock.calls[0][0]).toBe('https://api.cloudinary.com/v1_1/test-cloud/image/upload');
     expect(fetchMock.mock.calls[0][1].headers.Authorization).toMatch(/^Basic /);
     expect(res.statusCode).toBe(201);
-    expect(fetchMock.mock.calls[0][1].body.get('access_control')).toBe('[{"access_type":"anonymous"}]');
+    expect(fetchMock.mock.calls[0][1].body.get('access_control')).toBeNull();
+    expect(fetchMock.mock.calls[0][1].body.get('folder')).toBeNull();
+    expect(fetchMock.mock.calls[0][1].body.get('public_id')).toMatch(/^blog-platform\/[a-f0-9]{36}$/);
     expect(delivery.mock.calls[0][0]).toMatchObject({
       protocol:'https:', hostname:'res.cloudinary.com', port:443, path:new URL(delivered).pathname, method:'GET',
     });
@@ -240,6 +242,29 @@ describe('production image storage', () => {
     expect(res.statusCode).toBe(502);
     expect(res.body.data).toBeUndefined();
     expect(res.body.message).toContain('public delivery is unavailable');
+  });
+
+  it.each([
+    [401, 'Invalid API key', 'IMAGE_STORAGE_AUTH_FAILED', 502],
+    [403, 'Upload not allowed', 'IMAGE_STORAGE_RESTRICTED', 502],
+    [429, 'Quota exceeded', 'IMAGE_STORAGE_LIMIT', 502],
+    [400, 'Invalid image file', 'IMAGE_FILE_REJECTED', 422],
+    [400, 'Invalid upload parameter', 'IMAGE_STORAGE_REQUEST_REJECTED', 502],
+    [500, 'Unexpected provider failure', 'IMAGE_STORAGE_UPLOAD_FAILED', 502],
+  ])('reports safe storage failure categories (%s)', async (status, detail, code, expectedStatus) => {
+    Object.assign(env, {NODE_ENV:'production', CLOUDINARY_CLOUD_NAME:'test-cloud', CLOUDINARY_API_KEY:'test-api-key', CLOUDINARY_API_SECRET:'test-api-secret'});
+    const log = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: false, status, json: async () => ({error:{message: detail + ' secret-fixture-never-log'}}),
+    }));
+    const res = makeResponse();
+    await uploadImage({body:{dataUrl:'data:image/png;base64,'+Buffer.from([137,80,78,71,13,10,26,10]).toString('base64')}}, res, error => {throw error;});
+    expect(res.statusCode).toBe(expectedStatus);
+    expect(res.body.code).toBe(code);
+    expect(res.body.data).toBeUndefined();
+    expect(JSON.stringify(res.body)).not.toContain('secret-fixture-never-log');
+    expect(log).toHaveBeenCalledWith(expect.stringContaining(code));
+    expect(JSON.stringify(log.mock.calls)).not.toContain('secret-fixture-never-log');
   });
 
   it('fails closed when Cloudinary rejects an upload and never writes to local disk', async () => {
