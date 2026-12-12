@@ -1,6 +1,7 @@
 import React from 'react';
 import { useSocket } from '../context/SocketContext';
-import { Bell, X } from 'lucide-react';
+import { Bell } from 'lucide-react';
+import { ToastCloseButton } from './ThemedToastContainer';
 import { Link } from 'react-router-dom';
 
 const NotificationToast = () => {
@@ -11,49 +12,24 @@ const NotificationToast = () => {
   return (
     <div className="toast-container">
       {notifications.map((n) => (
-        <div key={n.id} className="toast">
-          <div
-            style={{
-              width: '2rem',
-              height: '2rem',
-              borderRadius: 'var(--radius-full)',
-              background: 'rgba(59, 130, 246, 0.2)',
-              color: 'var(--accent-primary)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              flexShrink: 0,
-            }}
-          >
-            <Bell size={16} />
-          </div>
+        <div key={n.id} className="toast" role="status">
+          <span className="devlog-toast-icon" aria-hidden="true"><Bell size={18} strokeWidth={2} /></span>
 
-          <div style={{ flex: 1 }}>
-            <div style={{ fontWeight: 600, fontSize: '0.875rem' }}>{n.title}</div>
-            <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>{n.message}</div>
+          <div className="devlog-toast-content">
+            <div className="devlog-toast-title">{n.title}</div>
+            <div className="devlog-toast-description">{n.message}</div>
             {n.data?.slug && (
               <Link
                 to={`/posts/${n.data.slug}`}
                 onClick={() => dismissNotification(n.id)}
-                style={{ fontSize: '0.75rem', fontWeight: 600, marginTop: '0.25rem', display: 'inline-block' }}
+                className="devlog-toast-link"
               >
                 Read Article →
               </Link>
             )}
           </div>
 
-          <button
-            onClick={() => dismissNotification(n.id)}
-            style={{
-              background: 'transparent',
-              border: 'none',
-              color: 'var(--text-muted)',
-              cursor: 'pointer',
-              padding: '0.25rem',
-            }}
-          >
-            <X size={16} />
-          </button>
+          <ToastCloseButton closeToast={() => dismissNotification(n.id)} />
         </div>
       ))}
     </div>
