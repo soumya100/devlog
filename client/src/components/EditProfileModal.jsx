@@ -1,9 +1,8 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { X, Upload, Check, RotateCcw, Sparkles, AlertCircle } from 'lucide-react';
-import { PRESET_AVATARS, compressImageFile } from '../constants/avatars';
+import { PRESET_AVATARS } from '../constants/avatars';
 import { extractErrorMessage } from '../hooks/useApi';
-import apiClient from '../api/client';
-import { uploadImage, IMAGE_ACCEPT, resolveUploadedImage } from '../services/imageUpload';
+import { uploadImage, IMAGE_ACCEPT } from '../services/imageUpload';
 import ProfileCover from './ProfileCover';
 import { useLocalImagePreview } from '../hooks/useLocalImagePreview';
 
@@ -111,11 +110,7 @@ export default function EditProfileModal({
     setIsProcessingFile(true);
     try {
       avatarPreview.choose(file);
-      const compressedDataUrl = await compressImageFile(file, 256, 256, 0.88);
-      const uploadResult = await apiClient.post('/uploads/image', { dataUrl: compressedDataUrl });
-      const uploadedAvatarUrl = uploadResult?.data?.url;
-      if (typeof uploadedAvatarUrl !== 'string' || !uploadedAvatarUrl) throw new Error('Image upload did not return a valid URL');
-      setAvatar(resolveUploadedImage(uploadedAvatarUrl,{relative:true}));
+      setAvatar(await uploadImage(file,{relative:true,maxDimension:512,quality:0.82,cropSquare:true}));
       // Preview the upload; persist all changes together on Save.
       // This avoids unexpectedly closing the form or saving incomplete details.
 
@@ -137,7 +132,7 @@ export default function EditProfileModal({
     mediaPending.current=true;setCoverBusy(true);dismissError();setMediaStatus('');
     try{
       coverPreview.choose(file);
-      const url=await uploadImage(file,{relative:true});
+      const url=await uploadImage(file,{relative:true,maxDimension:1600,quality:0.84});
       // Persist only the banner; never resend a stale or sanitized OAuth avatar.
       const saved=await onSaveMedia({coverPhoto:url});
       if(saved?.coverPhoto!==url)throw new Error('Cover photo was not confirmed by the server. Please retry.');
