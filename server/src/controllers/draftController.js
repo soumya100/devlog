@@ -92,16 +92,13 @@ const updateDraft = async (req, res, next) => {
     const draftId = new mongoose.Types.ObjectId(req.params.id);
     const actorId = new mongoose.Types.ObjectId(String(req.user._id));
     const filter = { _id: draftId, $or: [{ author: actorId }, { collaborators: actorId }] };
-    if (Number.isSafeInteger(req.body.revision)) filter.revision = { $eq: Number(req.body.revision) };
-    // Authorize and check revision before an external upload. Match the same
-    // revision on the eventual write, even for older clients without one.
+    // Request revision is compared as a scalar, never passed to a query.
+    // The actual write is guarded by the stored revision to prevent races.
     const before = await Draft.findOne(filter).select('author coverImage revision');
-    if (before) {
-      filter.revision = { $eq: Number(before.revision) };
-      if (req.body.coverDataUrl !== undefined) updates.coverImage = await createCover(req.body.coverDataUrl, before.author);
-    }
-    const draft = before && await Draft.findOneAndUpdate(
-      filter,
+    const revisionMatches = before && (!Number.isSafeInteger(req.body.revision) || before.revision === req.body.revision);
+    if (revisionMatches && req.body.coverDataUrl !== undefined) updates.coverImage = await createCover(req.body.coverDataUrl, before.author);
+    const draft = revisionMatches && await Draft.findOneAndUpdate(
+      { ...filter, revision: Number(before.revision) },
       { $set: updates, $inc: { revision: 1 } },
       { new: true, runValidators: true }
     );
