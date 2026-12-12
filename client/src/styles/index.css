@@ -3002,7 +3002,74 @@ a.profile-avatar:hover { box-shadow: 0 0 0 2px var(--accent-primary); }
 /* Shared cover images and upload controls */
 .image-upload-actions{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;margin:.65rem 0;}
 .image-upload-actions .btn{min-height:40px;gap:.4rem;}
-.article-cover-field .field-hint{display:block;}
+.article-cover-field .field-hint{display:block;color:var(--text-secondary);font-size:.8125rem;}
+.article-cover-field .cover-url-field {
+  position:relative;
+  display:flex;
+  align-items:center;
+}
+.article-cover-field .cover-url-field > svg {
+  position:absolute;
+  left:12px;
+  color:var(--text-muted);
+  pointer-events:none;
+}
+.article-cover-field .cover-url-field .form-input {
+  width:100%;
+  min-width:0;
+  padding-left:38px;
+}
+.cover-upload-feedback {
+  --feedback-accent:var(--success);
+  --feedback-tint:var(--success-bg);
+  display:flex;
+  align-items:flex-start;
+  gap:12px;
+  margin-top:12px;
+  padding:12px 14px;
+  border:1px solid var(--border-subtle);
+  border-left:3px solid var(--feedback-accent);
+  border-radius:var(--radius-md);
+  background:var(--bg-surface);
+  color:var(--text-primary);
+}
+.cover-upload-feedback--error {
+  --feedback-accent:var(--danger);
+  --feedback-tint:var(--danger-bg);
+  border-color:color-mix(in srgb,var(--danger) 30%,var(--border-subtle));
+  border-left-color:var(--danger);
+}
+.cover-upload-feedback-icon {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  flex:0 0 32px;
+  height:32px;
+  border-radius:8px;
+  background:var(--feedback-tint);
+  color:var(--feedback-accent);
+}
+.cover-upload-feedback-content {
+  flex:1;
+  min-width:0;
+  overflow-wrap:anywhere;
+}
+.cover-upload-feedback-content strong {
+  display:block;
+  color:var(--text-primary);
+  font-size:.875rem;
+  font-weight:650;
+  line-height:1.4;
+}
+.cover-upload-feedback-content p {
+  margin:3px 0 0;
+  font-size:.8125rem;
+  line-height:1.5;
+  color:var(--text-secondary);
+}
+@media(max-width:480px) {
+  .cover-upload-feedback{padding:10px;gap:9px;}
+}
 .profile-cover-banner{width:100%;height:clamp(120px,24vw,250px);background:linear-gradient(120deg,var(--accent-primary),#182743 75%);position:relative;border-radius:12px;overflow:hidden;margin-bottom:1rem;border:1px solid var(--border-subtle);}
 .profile-cover-banner img{display:block;width:100%;height:100%;object-fit:cover;object-position:center;}
 .profile-cover-edit{position:absolute;right:.8rem;bottom:.8rem;background:var(--bg-surface);}
