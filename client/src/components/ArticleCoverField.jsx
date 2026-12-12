@@ -10,16 +10,11 @@ export default function ArticleCoverField({value='',onChange,file=null,onFileCha
   const [selectionError,setSelectionError]=useState('');
   useEffect(()=>{
     if(!file){setPreview(null);return;}
-    if(typeof URL.createObjectURL==='function'){
-      const url=URL.createObjectURL(file);
-      setPreview({file,url});
-      return ()=>URL.revokeObjectURL(url);
-    }
-    const reader=new FileReader();
-    let active=true;
-    reader.onload=()=>{if(active)setPreview({file,url:String(reader.result)});};
-    reader.readAsDataURL(file);
-    return ()=>{active=false;if(reader.readyState===1)reader.abort();};
+    if(typeof URL.createObjectURL!=='function')return;
+    // A browser-created object URL, never a user-supplied URL or raw reader result.
+    const url=URL.createObjectURL(file);
+    setPreview({file,url});
+    return ()=>URL.revokeObjectURL(url);
   },[file]);
   const choose=event=>{
     const selected=event.target.files?.[0];
