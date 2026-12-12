@@ -219,6 +219,8 @@ describe('production image storage', () => {
     expect(res.statusCode).toBe(201);
     expect(fetchMock.mock.calls[0][1].body.get('access_control')).toBeNull();
     expect(fetchMock.mock.calls[0][1].body.get('folder')).toBeNull();
+    expect(fetchMock.mock.calls[0][1].body.get('transformation')).toBe('c_limit,h_1920,w_1920,q_auto:good');
+    expect(fetchMock.mock.calls[0][1].body.get('tags')).toBe('devlog-optimized-v1');
     expect(fetchMock.mock.calls[0][1].body.get('public_id')).toMatch(/^blog-platform\/[a-f0-9]{36}$/);
     expect(delivery.mock.calls[0][0]).toMatchObject({
       protocol:'https:', hostname:'res.cloudinary.com', port:443, path:new URL(delivered).pathname, method:'GET',

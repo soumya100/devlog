@@ -5,6 +5,7 @@ const logger = require('../utils/logger');
 const { getPublicUploadUrl, verifyPublicDelivery } = require('./publicImageDelivery');
 
 const { parseImageData, ImageValidationError } = require('./imageData');
+const { incomingTransformation } = require('./mediaOptimization');
 
 // Only log fixed diagnostic categories and numeric HTTP status. Provider error
 // text can include credentials, signatures or user-controlled input.
@@ -76,9 +77,9 @@ const storeImage = async (dataUrl, { managedCover = false, purpose = 'article' }
       form.append('public_id', publicId);
       form.append('overwrite', 'false');
       // Provider-side optimization also applies to direct API clients.
-      const size = purpose === 'avatar' ? 512 : purpose === 'profileCover' ? 1600 : 1920;
-      form.append('transformation', 'c_limit,h_' + size + ',w_' + size + ',q_auto:good' + (mimeType === 'image/gif' ? ',fl_lossy' : ''));
-      form.append('tags', 'devlog-optimized-v1');
+      const transformation=incomingTransformation(buffer,mimeType,purpose);
+      if(transformation){form.append('transformation',transformation);form.append('tags','devlog-optimized-v1');}
+      else logger.info('Animation exceeds synchronous optimization bounds; preserving original');
 
       const credentials = Buffer.from(`${env.CLOUDINARY_API_KEY}:${env.CLOUDINARY_API_SECRET}`).toString('base64');
       const uploadUrl = `https://api.cloudinary.com/v1_1/${env.CLOUDINARY_CLOUD_NAME}/image/upload`;
@@ -102,7 +103,7 @@ const storeImage = async (dataUrl, { managedCover = false, purpose = 'article' }
 
       const url = getPublicUploadUrl(payload, env.CLOUDINARY_CLOUD_NAME, id);
       if (!url) {
-        if (managedCover) await destroyCloudinaryImage(env.CLOUDINARY_CLOUD_NAME, publicId);
+        await destroyCloudinaryImage(env.CLOUDINARY_CLOUD_NAME, publicId);
         throw storageError(502, 'Image storage returned an invalid or restricted asset URL', 'IMAGE_STORAGE_INVALID_URL');
       }
       // Upload success alone does not prove anonymous CDN delivery. Do not save

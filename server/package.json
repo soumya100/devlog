@@ -12,7 +12,9 @@
     "test:security": "vitest run tests/security",
     "test:email": "node src/scripts/testEmail.js",
     "admin:provision": "node src/scripts/provisionAdmin.js",
-    "prerender:articles": "node src/scripts/prerenderArticles.js"
+    "prerender:articles": "node src/scripts/prerenderArticles.js",
+    "media:smoke": "node src/scripts/mediaSmoke.js",
+    "media:migrate": "node src/scripts/migrateMedia.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
