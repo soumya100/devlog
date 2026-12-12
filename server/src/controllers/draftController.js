@@ -4,6 +4,7 @@ const User = require('../models/User');
 const postService = require('../services/postService');
 const { successResponse } = require('../utils/apiResponse');
 const { USER_STATUS } = require('../constants/roles');
+const { createCover, releaseCover } = require('../services/coverMedia');
 
 const invalidId = () => {
   const error = new Error('Invalid draft identifier');
@@ -41,11 +42,12 @@ const saveDraft = async (req, res, next) => {
     if (typeof payload.excerpt === 'string' && payload.excerpt.length > 300) { const error = new Error('Excerpt cannot exceed 300 characters'); error.statusCode = 400; error.code = 'VALIDATION_ERROR'; throw error; }
     if (typeof payload.coverImage === 'string' && payload.coverImage.length > 500) { const error = new Error('Cover image reference cannot exceed 500 characters'); error.statusCode = 400; error.code = 'VALIDATION_ERROR'; throw error; }
     if (Array.isArray(payload.tags) && (payload.tags.length > 10 || payload.tags.some((tag) => typeof tag !== 'string' || tag.length > 30))) { const error = new Error('Drafts support up to 10 tags, each no longer than 30 characters'); error.statusCode = 400; error.code = 'VALIDATION_ERROR'; throw error; }
+    const coverImage = payload.coverDataUrl !== undefined ? await createCover(payload.coverDataUrl, req.user._id) : (typeof payload.coverImage === 'string' ? payload.coverImage.trim() : '');
     const draft = await Draft.create({
       title: typeof payload.title === 'string' ? payload.title.trim() : '',
       content: typeof payload.content === 'string' ? payload.content : '',
       excerpt: typeof payload.excerpt === 'string' ? payload.excerpt.trim() : '',
-      coverImage: typeof payload.coverImage === 'string' ? payload.coverImage.trim() : '',
+      coverImage,
       tags: Array.isArray(payload.tags) ? payload.tags.filter((tag) => typeof tag === 'string').map((tag) => tag.trim().toLowerCase()).filter(Boolean) : [],
       author: req.user._id,
     });
@@ -89,7 +91,14 @@ const updateDraft = async (req, res, next) => {
     if (typeof updates.coverImage === 'string' && updates.coverImage.length > 500) { const error = new Error('Cover image reference cannot exceed 500 characters'); error.statusCode = 400; error.code = 'VALIDATION_ERROR'; throw error; }
     const filter = { _id: new mongoose.Types.ObjectId(req.params.id), $or: [{ author: req.user._id }, { collaborators: req.user._id }] };
     if (Number.isInteger(req.body.revision)) filter.revision = req.body.revision;
-    const draft = await Draft.findOneAndUpdate(
+    // Authorize and check revision before an external upload. Match the same
+    // revision on the eventual write, even for older clients without one.
+    const before = await Draft.findOne(filter).select('author coverImage revision');
+    if (before) {
+      filter.revision = before.revision;
+      if (req.body.coverDataUrl !== undefined) updates.coverImage = await createCover(req.body.coverDataUrl, before.author);
+    }
+    const draft = before && await Draft.findOneAndUpdate(
       filter,
       { $set: updates, $inc: { revision: 1 } },
       { new: true, runValidators: true }
@@ -101,6 +110,7 @@ const updateDraft = async (req, res, next) => {
       error.code = exists && Number.isInteger(req.body.revision) ? 'DRAFT_REVISION_CONFLICT' : 'DRAFT_NOT_FOUND';
       throw error;
     }
+    if (before.coverImage !== draft.coverImage) await releaseCover(before.coverImage, before.author);
     return successResponse(res, 200, 'Draft saved successfully', draft);
   } catch (err) { next(err); }
 };
@@ -165,13 +175,14 @@ const publishDraft = async (req, res, next) => {
 const deleteDraft = async (req, res, next) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) throw invalidId();
-    const result = await Draft.deleteOne({ _id: req.params.id, author: req.user._id });
-    if (!result.deletedCount) {
+    const removed = await Draft.findOneAndDelete({ _id: req.params.id, author: req.user._id });
+    if (!removed) {
       const error = new Error('Draft not found');
       error.statusCode = 404;
       error.code = 'DRAFT_NOT_FOUND';
       throw error;
     }
+    await releaseCover(removed.coverImage, removed.author);
     return successResponse(res, 200, 'Draft deleted successfully');
   } catch (err) { next(err); }
 };
