@@ -68,7 +68,7 @@ describe('Article and profile image uploads',()=>{
     const context=vi.spyOn(HTMLCanvasElement.prototype,'getContext').mockReturnValue({drawImage});
     const encode=vi.spyOn(HTMLCanvasElement.prototype,'toDataURL').mockImplementation(type=>type==='image/webp'?'data:image/webp;base64,AAAA':'data:image/png;base64,'+'A'.repeat(500));
     try {
-      const data=await prepareImageData(new File(['a'.repeat(200)],'large.png',{type:'image/png'}));
+      const data=await prepareImageData(new File(['a'.repeat(200)],'large.jpg',{type:'image/jpeg'}));
       expect(data).toBe('data:image/webp;base64,AAAA');
       expect(drawImage).toHaveBeenCalledWith(expect.anything(),0,0,1920,960);
       expect(close).toHaveBeenCalledOnce();
