@@ -50,8 +50,18 @@ async function destroyCloudinaryImage(cloud, publicId) {
 
 const storeImage = async (dataUrl, { managedCover = false } = {}) => {
   try {
-    const { buffer, mimeType, extension } = parseImageData(dataUrl);
-    const filename = `${crypto.randomBytes(18).toString('hex')}${extension}`;
+    const { buffer, mimeType } = parseImageData(dataUrl);
+    // Generate the storage filename only from random bytes and literal suffixes.
+    const id = crypto.randomBytes(18).toString('hex');
+    let extension;
+    switch (mimeType) {
+      case 'image/jpeg': extension = '.jpg'; break;
+      case 'image/png': extension = '.png'; break;
+      case 'image/webp': extension = '.webp'; break;
+      case 'image/gif': extension = '.gif'; break;
+      default: throw storageError(415, 'Unsupported image format', 'IMAGE_VALIDATION_FAILED');
+    }
+    const filename = id + extension;
 
     if (env.NODE_ENV === 'production') {
       if (!env.CLOUDINARY_CLOUD_NAME || !env.CLOUDINARY_API_KEY || !env.CLOUDINARY_API_SECRET) {
@@ -63,7 +73,7 @@ const storeImage = async (dataUrl, { managedCover = false } = {}) => {
       // Explicit public ID path works with both fixed and dynamic folder modes.
       // Default image/upload delivery is public; do not attach token access
       // control rules to public blog and profile images.
-      const publicId = 'blog-platform/' + filename.slice(0, -extension.length);
+      const publicId = 'blog-platform/' + id;
       form.append('public_id', publicId);
       form.append('overwrite', 'false');
 
@@ -87,7 +97,7 @@ const storeImage = async (dataUrl, { managedCover = false } = {}) => {
         throw storageError(failure.code === 'IMAGE_FILE_REJECTED' ? 422 : 502, failure.message, failure.code);
       }
 
-      const url = getPublicUploadUrl(payload, env.CLOUDINARY_CLOUD_NAME, filename.slice(0, -extension.length));
+      const url = getPublicUploadUrl(payload, env.CLOUDINARY_CLOUD_NAME, id);
       if (!url) {
         if (managedCover) await destroyCloudinaryImage(env.CLOUDINARY_CLOUD_NAME, publicId);
         throw storageError(502, 'Image storage returned an invalid or restricted asset URL', 'IMAGE_STORAGE_INVALID_URL');
