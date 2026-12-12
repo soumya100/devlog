@@ -218,7 +218,7 @@ const login = async (req, res, next) => {
 
 const refresh = async (req, res, next) => {
   try {
-    const incomingRefreshToken = req.cookies[REFRESH_COOKIE_NAME] || req.cookies[COOKIE_NAME] || req.body.refreshToken;
+    const incomingRefreshToken = req.cookies[REFRESH_COOKIE_NAME] || req.cookies[COOKIE_NAME] || req.body?.refreshToken;
     if (!incomingRefreshToken) {
       return errorResponse(res, 401, 'Refresh token not found in cookies or request body', null, 'REFRESH_TOKEN_REQUIRED');
     }
@@ -242,7 +242,7 @@ const refresh = async (req, res, next) => {
 
 const logout = async (req, res, next) => {
   try {
-    const incomingRefreshToken = req.cookies[REFRESH_COOKIE_NAME] || req.cookies[COOKIE_NAME] || req.body.refreshToken;
+    const incomingRefreshToken = req.cookies[REFRESH_COOKIE_NAME] || req.cookies[COOKIE_NAME] || req.body?.refreshToken;
     await authService.logout({ incomingRefreshToken, req });
     clearAuthCookies(res, req);
 
@@ -255,7 +255,7 @@ const logout = async (req, res, next) => {
 
 const revoke = async (req, res, next) => {
   try {
-    const incomingRefreshToken = req.cookies[REFRESH_COOKIE_NAME] || req.cookies[COOKIE_NAME] || req.body.refreshToken || req.body.token;
+    const incomingRefreshToken = req.cookies[REFRESH_COOKIE_NAME] || req.cookies[COOKIE_NAME] || req.body?.refreshToken || req.body?.token;
     if (!incomingRefreshToken) {
       return errorResponse(res, 400, 'Refresh token required for revocation', null, 'TOKEN_REQUIRED');
     }
@@ -611,7 +611,7 @@ const facebookCallback = async (req, res, next) => {
 const oauthSession = async (req, res, next) => {
   try {
     const token =
-      req.body.token ||
+      req.body?.token ||
       (req.headers.authorization && req.headers.authorization.startsWith('Bearer ')
         ? req.headers.authorization.split(' ')[1]
         : null);

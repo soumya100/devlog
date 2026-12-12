@@ -44,13 +44,8 @@ jobs:
           from pathlib import Path
           from urllib.parse import urlsplit
 
-          # Report only rule identifiers and locations in the image upload
-          # implementation. Do not print source excerpts, environment or tokens.
-          files = {
-              "client/src/services/imageUpload.js",
-              "server/src/controllers/uploadController.js",
-              "server/src/services/publicImageDelivery.js",
-          }
+          # Report rule IDs and repository-relative locations, never source
+          # excerpts, environment variables, or credentials.
           for sarif in Path(os.environ["SARIF_DIR"]).glob("*.sarif"):
               data = json.loads(sarif.read_text(encoding="utf-8"))
               for run in data.get("runs", []):
@@ -59,9 +54,11 @@ jobs:
                           physical = location.get("physicalLocation", {})
                           uri = physical.get("artifactLocation", {}).get("uri", "")
                           path = urlsplit(uri).path
-                          match = next((f for f in files if path == f or path.endswith("/" + f)), None)
-                          if match:
-                              rule = result.get("ruleId", "unknown")
-                              line = physical.get("region", {}).get("startLine", 0)
-                              print(json.dumps({"rule": rule, "file": match, "line": line}, ensure_ascii=True))
+                          if "/devlog/devlog/" in path:
+                              path = path.split("/devlog/devlog/", 1)[1]
+                          if path.startswith("/") or not path:
+                              continue
+                          rule = result.get("ruleId", "unknown")
+                          line = physical.get("region", {}).get("startLine", 0)
+                          print(json.dumps({"rule": rule, "file": path, "line": line}, ensure_ascii=True))
           PY

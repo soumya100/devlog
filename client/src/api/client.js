@@ -53,10 +53,11 @@ async function getCsrfToken() {
   if (!csrfPending) {
     csrfPending = (async () => {
       const response = await fetch(API_BASE_URL + '/auth/csrf', {
-        method: 'GET', credentials: 'include', cache: 'no-store',
-        headers: { Accept: 'application/json' },
+        method: 'POST', credentials: 'include', cache: 'no-store',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: '{}',
       });
-      const data = await response.json();
+      const data = await response.json().catch(() => null);
       const token = data?.data?.csrfToken;
       if (!response.ok || typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) {
         throw new ApiError('Unable to initialize request security. Please retry.', response.status, null, 'CSRF_INIT_FAILED');
@@ -220,7 +221,10 @@ async function request(endpoint, options = {}) {
       endpoint.includes('/auth/login') ||
       endpoint.includes('/auth/register') ||
       endpoint.includes('/auth/refresh') ||
-      endpoint.includes('/auth/oauth/session');
+      endpoint.includes('/auth/oauth/session') ||
+      endpoint.includes('/auth/forgot-password') ||
+      endpoint.includes('/auth/verify-otp') ||
+      endpoint.includes('/auth/reset-password');
 
     if (!isAuthRoute) {
       if (isRefreshing) {
@@ -246,17 +250,22 @@ async function request(endpoint, options = {}) {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           credentials: 'include',
+          body: '{}',
         });
 
+        const refreshData = await refreshResponse.json().catch(() => null);
         if (!refreshResponse.ok) {
-          throw new Error('Refresh failed');
+          const code = refreshData?.error?.code || refreshData?.code;
+          throw new ApiError(
+            refreshData?.error?.message || refreshData?.message || 'Unable to refresh session. Please retry.',
+            refreshResponse.status, refreshData, code
+          );
         }
-
-        const refreshData = await refreshResponse.json();
         const newAccessToken = refreshData?.data?.accessToken || null;
-        if (newAccessToken) {
-          setInMemoryToken(newAccessToken);
+        if (typeof newAccessToken !== 'string' || !newAccessToken) {
+          throw new ApiError('Invalid session refresh response. Please retry.', 502, refreshData, 'INVALID_REFRESH_RESPONSE');
         }
+        setInMemoryToken(newAccessToken);
 
         processQueue(null, newAccessToken);
         isRefreshing = false;
@@ -271,13 +280,25 @@ async function request(endpoint, options = {}) {
           headers: retryHeaders,
         });
       } catch (refreshErr) {
-        processQueue(refreshErr, null);
         isRefreshing = false;
+        // A CSRF rejection, network failure or temporary service error is not
+        // proof of session expiry. Keep credentials and expose the real error.
+        const expiredCodes = ['REFRESH_TOKEN_REQUIRED', 'INVALID_REFRESH_TOKEN',
+          'TOKEN_REUSE_DETECTED', 'REFRESH_TOKEN_EXPIRED', 'TOKEN_EXPIRED', 'USER_NOT_FOUND', 'ACCOUNT_DEACTIVATED'];
+        const expired = refreshErr instanceof ApiError &&
+          ((refreshErr.status === 401 && refreshErr.code !== 'CSRF_INIT_FAILED') ||
+           (refreshErr.status === 403 && expiredCodes.includes(refreshErr.code)));
+        if (!expired) {
+          const error = refreshErr instanceof ApiError ? refreshErr :
+            new ApiError('Unable to refresh session. Please retry.', 0, null, 'SERVER_UNAVAILABLE');
+          processQueue(error, null);
+          throw error;
+        }
+        const error = new ApiError('Session expired. Please log in again.', 401, null, 'SESSION_EXPIRED');
+        processQueue(error, null);
         setInMemoryToken(null);
-
-        window.dispatchEvent(new CustomEvent('auth:expired'));
-
-        throw new ApiError('Session expired. Please log in again.', 401, null, 'SESSION_EXPIRED');
+        if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('auth:expired'));
+        throw error;
       }
     }
   }

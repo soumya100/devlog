@@ -69,6 +69,36 @@ describe('Authentication Integration Tests', () => {
     expect(res.body.error.message).toBe('Invalid email or password');
   });
 
+
+  test('browser login and OAuth session exchange survive proxy without auxiliary CSRF cookies', async () => {
+    const origin = 'http://localhost:5173';
+    await request(app).post('/api/v1/auth/register').send(validUser);
+    const csrf = await request(app).post('/api/v1/auth/csrf').set('Origin', origin).send({});
+    expect(csrf.status).toBe(200);
+    expect(csrf.headers['set-cookie']).toBeUndefined();
+    const login = await request(app).post('/api/v1/auth/login').set('Origin', origin)
+      .set('X-CSRF-Token', csrf.body.data.csrfToken)
+      .send({ email: validUser.email, password: validUser.password });
+    expect(login.status).toBe(200);
+    // Simulate OAuth landing on a new frontend origin with an explicit access token.
+    const exchange = await request(app).post('/api/v1/auth/oauth/session').set('Origin', origin)
+      .set('X-CSRF-Token', csrf.body.data.csrfToken)
+      .send({ token: login.body.data.accessToken });
+    expect(exchange.status).toBe(200);
+    const refreshCookie = exchange.headers['set-cookie'].find(c => c.startsWith('refreshToken=')).split(';')[0];
+    const bound = await request(app).post('/api/v1/auth/csrf').set('Origin', origin).set('Cookie', refreshCookie).send({});
+    const refreshed = await request(app).post('/api/v1/auth/refresh').set('Origin', origin)
+      .set('Cookie', refreshCookie).set('X-CSRF-Token', bound.body.data.csrfToken).send({});
+    expect(refreshed.status).toBe(200);
+    expect(refreshed.body.data.accessToken).toBeDefined();
+  });
+
+  test('refresh without cookies or a body returns an authentication error, not a server error', async () => {
+    const res = await request(app).post('/api/v1/auth/refresh');
+    expect(res.status).toBe(401);
+    expect(res.body.error.code).toBe('REFRESH_TOKEN_REQUIRED');
+  });
+
   test('POST /api/v1/auth/refresh - rotates token and returns new pair', async () => {
     const regRes = await request(app).post('/api/v1/auth/register').send(validUser);
     const initialRefreshToken = regRes.body.data.refreshToken;
@@ -182,10 +212,9 @@ describe('Authentication Integration Tests', () => {
 
     // Obtain the session-bound CSRF token before a cookie-authenticated mutation.
     const csrf = await request(app).get('/api/v1/auth/csrf').set('Cookie', refreshCookie.split(';')[0]);
-    const nonceCookie = csrf.headers['set-cookie'][0].split(';')[0];
     const logoutRes = await request(app)
       .post('/api/v1/auth/logout')
-      .set('Cookie', [refreshCookie.split(';')[0], nonceCookie])
+      .set('Cookie', refreshCookie.split(';')[0])
       .set('X-CSRF-Token', csrf.body.data.csrfToken);
 
     expect(logoutRes.statusCode).toBe(200);

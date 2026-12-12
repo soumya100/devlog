@@ -125,6 +125,12 @@ app.use((req, res, next) => {
   // Cookie credentials are ambient, even if a Bearer header is also present.
   // Explicit non-browser API requests without cookies may use body/Bearer auth.
   const browserRequest = Boolean(origin || req.get('sec-fetch-site') || cookieAuth);
+  if (browserRequest && env.NODE_ENV === 'production' && !origin) {
+    return res.status(403).json({ success: false, error: { code: 'CSRF_ORIGIN_REJECTED', message: 'Request origin is not trusted' } });
+  }
+  // Token bootstrap has no side effects. POST avoids intermediaries that treat
+  // GET requests differently; the trusted-origin gate above still applies.
+  if (req.method === 'POST' && ['/api/v1/auth/csrf', '/api/auth/csrf'].includes(req.path)) return next();
   const presentedCsrfToken = req.get('X-CSRF-Token');
   const validCsrfToken = env.NODE_ENV === 'production'
     ? verifyCsrfToken(req.cookies['__Host-csrfToken'], presentedCsrfToken, req)
@@ -155,6 +161,7 @@ app.use('/api', (req, res, next) => {
 
 // Issue a non-cacheable session-bound token before browser mutations.
 app.get(['/api/v1/auth/csrf', '/api/auth/csrf'], issueCsrfToken);
+app.post(['/api/v1/auth/csrf', '/api/auth/csrf'], issueCsrfToken);
 
 // Versioned API Routes (and /api compatibility alias for provider callbacks)
 app.use('/api/v1', routes);
