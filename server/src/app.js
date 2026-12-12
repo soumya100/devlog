@@ -132,7 +132,9 @@ app.use((req, res, next) => {
   // GET requests differently; the trusted-origin gate above still applies.
   if (req.method === 'POST' && ['/api/v1/auth/csrf', '/api/auth/csrf'].includes(req.path)) return next();
   const presentedCsrfToken = req.get('X-CSRF-Token');
-  const validCsrfToken = verifyCsrfToken(presentedCsrfToken, req);
+  const validCsrfToken = env.NODE_ENV === 'production'
+    ? verifyCsrfToken(req.cookies['__Host-csrfToken'], presentedCsrfToken, req)
+    : verifyCsrfToken(req.cookies.csrfToken, presentedCsrfToken, req);
   if (browserRequest && !validCsrfToken) {
     return res.status(403).json({ success: false, error: { code: 'CSRF_TOKEN_INVALID', message: 'Missing or invalid CSRF token' } });
   }
