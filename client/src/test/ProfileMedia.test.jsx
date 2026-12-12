@@ -33,6 +33,7 @@ describe('Profile media persistence',()=>{
     fireEvent.change(screen.getByLabelText('Choose profile cover picture'),{target:{files:[file()]}});
     expect(await screen.findByText('Cover picture saved.')).toBeInTheDocument();
     expect(media).toHaveBeenCalledWith({coverPhoto:banner});
+    expect(uploadImage).toHaveBeenCalledWith(expect.any(File),{relative:true,maxDimension:1600,quality:0.84});
     expect(screen.getByRole('img',{name:'Profile cover picture'})).toHaveAttribute('src',banner);
     expect(screen.getByRole('img',{name:'google_user'})).toHaveAttribute('src',avatar);
     expect(bio).toHaveValue('Unsaved bio edit');
