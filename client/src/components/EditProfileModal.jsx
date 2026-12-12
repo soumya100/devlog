@@ -459,6 +459,7 @@ export default function EditProfileModal({
                 <input
                   type="file"
                   ref={fileInputRef}
+                  aria-label="Choose profile avatar file"
                   onChange={handleFileChange}
                   accept="image/png, image/jpeg, image/webp, image/gif"
                   style={{ display: 'none' }}
@@ -468,7 +469,7 @@ export default function EditProfileModal({
                   Choose a picture from your device
                 </div>
                 <div style={{ color: 'var(--text-muted)', fontSize: '0.785rem', marginBottom: '1rem' }}>
-                  PNG, JPG, or WebP up to 5MB (auto-optimized)
+                  PNG, JPG, WebP or GIF up to 5MB (auto-optimized)
                 </div>
                 <button
                   type="button"
