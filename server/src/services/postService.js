@@ -7,11 +7,12 @@ const { recordActivity } = require('../middleware/activityLogger');
 const { ROLES } = require('../constants/roles');
 const { sanitizePublicUser } = require('../utils/publicUser');
 const { htmlToText } = require('../utils/htmlToText');
+const { createCover, isManagedCover, releaseCover } = require('./coverMedia');
 
 /**
  * Create a new blog post
  */
-const createPost = async ({ title, content, excerpt, tags = [], coverImage = '', seoTitle = '', seoDescription = '', canonicalUrl = '', noIndex = false, scheduledAt = null, authorId, req }) => {
+const createPost = async ({ title, content, excerpt, tags = [], coverImage = '', coverDataUrl, seoTitle = '', seoDescription = '', canonicalUrl = '', noIndex = false, scheduledAt = null, authorId, req }) => {
   const slug = await createUniqueSlug(Post, title);
 
   const scheduleDate = scheduledAt ? new Date(scheduledAt) : null;
@@ -22,6 +23,8 @@ const createPost = async ({ title, content, excerpt, tags = [], coverImage = '',
     throw error;
   }
 
+  // Validate the schedule before sending any bytes to storage.
+  if (coverDataUrl !== undefined) coverImage = await createCover(coverDataUrl, authorId);
   const post = await Post.create({
     title,
     slug,
@@ -175,7 +178,12 @@ const updatePost = async (postId, updateData, user, req) => {
     throw error;
   }
 
+  const oldCover = post.coverImage;
+  const coverChanging = updateData.coverDataUrl !== undefined || (updateData.coverImage !== undefined && updateData.coverImage !== oldCover);
+  const oldCoverManaged = coverChanging && await isManagedCover(oldCover, post.author);
+
   // Preserve the current published state before applying an edit.
+  // A deliberately removed managed cover should not be newly retained by this snapshot.
   const latestVersion = await PostVersion.findOne({ post: post._id }).sort({ versionNumber: -1 }).select('versionNumber').lean();
   await PostVersion.create({
     post: post._id,
@@ -184,7 +192,7 @@ const updatePost = async (postId, updateData, user, req) => {
     content: post.content,
     excerpt: post.excerpt,
     tags: post.tags,
-    coverImage: post.coverImage,
+    coverImage: oldCoverManaged ? '' : post.coverImage,
     seoTitle: post.seoTitle,
     seoDescription: post.seoDescription,
     canonicalUrl: post.canonicalUrl,
@@ -234,7 +242,9 @@ const updatePost = async (postId, updateData, user, req) => {
     if (updateData[field] !== undefined) post[field] = updateData[field];
   }
 
+  if (updateData.coverDataUrl !== undefined) post.coverImage = await createCover(updateData.coverDataUrl, post.author);
   await post.save();
+  if (oldCoverManaged && oldCover !== post.coverImage) await releaseCover(oldCover, post.author);
   await post.populate({ path: 'author', select: 'username avatar', transform: sanitizePublicUser });
 
   if (req) {
